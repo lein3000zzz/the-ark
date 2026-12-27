@@ -1,0 +1,136 @@
+# The Ark
+
+Self-hosted homelab dashboard and embeddable telemetry hub written in Go and TypeScript.
+
+- Customizable 4-column widget grid, command palette (`Cmd+K` / `Ctrl+K`), and service bookmarks with HTTP/TCP health probes
+- Connectors for Proxmox VE (including guarded VM/LXC power actions), Tailscale, Grafana, and CLIProxyAPI
+- Tokenized `/embed/<token>` iframes and `/badge/<token>.svg` shields with default field redaction and `frame-ancestors` CSP
+- Password auth with 6-digit email 2FA over SMTP (tested with Stalwart), trusted devices, optional Tailscale fast-path, recovery codes, and audit logs
+- Periodic GitHub release checks with manual UI updates and automatic rollback via a Docker Compose updater sidecar
+
+## Stack
+
+- API: Go 1.27, `net/http` + [Huma](https://huma.rocks) (OpenAPI 3.1)
+- Database: PostgreSQL 17, `pgx/v5`, `sqlc`, embedded `goose` migrations
+- Web: React Router (SSR), TypeScript, Tailwind CSS 4, [lein3000-ui](https://github.com/lein3000zzz/lein3000-ui), `uPlot`
+- Observability: [the-watchers](https://github.com/lein3000zzz/the-watchers) (structured logs, Prometheus metrics, OpenTelemetry traces, pprof/Pyroscope on an internal admin port)
+- Reverse proxy: Caddy
+
+## Quick start
+
+Copy the example environment file and set `ARK_SECRET_KEY` and `POSTGRES_PASSWORD`:
+
+```sh
+cp .env.example .env
+```
+
+Build from source and start the stack:
+
+```sh
+make up
+```
+
+Or run released images from GHCR:
+
+```sh
+docker compose -f deployments/docker-compose.yml --env-file .env --profile app up -d
+```
+
+Open `http://localhost:3000` to create the admin account at `/setup` and save the 10 one-time recovery codes. For headless setup, set `ARK_ADMIN_EMAIL` and `ARK_ADMIN_PASSWORD` in `.env` before the first start.
+
+Optional Compose profiles:
+
+- `--profile updater` runs the `ark-updater` sidecar for one-click updates from Settings (requires `ARK_UPDATER_TOKEN`)
+- `--profile tailscale` runs a userspace Tailscale sidecar for connectors when the host machine is not on your tailnet (set `TS_AUTHKEY` and `ARK_CONNECTOR_PROXY=http://tailscale:1055`)
+
+See [`.env.example`](.env.example) for all environment variables. While container images are private on GHCR, run `docker login ghcr.io` on the host first.
+
+## Cloudflare Tunnel and Tailscale
+
+If `cloudflared` runs on a VPS and connects to this VM over Tailscale (`100.64.0.0/10`), public traffic arrives from a tailnet IP. List the tunnel host IP so public requests can never use the Tailscale auth fast-path:
+
+```sh
+ARK_BIND_ADDR="100.64.0.20"
+ARK_TUNNEL_PROXIES="100.64.0.10"
+ARK_WEB_TRUSTED_PROXIES="100.64.0.10"
+```
+
+Binding `ARK_BIND_ADDR` to this host's Tailscale IP keeps CGNAT neighbors out of the `100.64.0.0/10` range. Requests with Cloudflare headers or from `ARK_TUNNEL_PROXIES` are always treated as public internet traffic. If `cloudflared` or another proxy runs on the same host, also add the Docker gateway IP (`172.30.249.1` by default) to `ARK_WEB_TRUSTED_PROXIES` (and `ARK_TUNNEL_PROXIES` for `cloudflared`).
+
+## Auth, mail, and recovery
+
+Configure SMTP under Settings -> Mail (STARTTLS on 587, implicit TLS on 465, or plain on a trusted local network). Stored SMTP passwords and connector credentials are encrypted with AES-256-GCM derived from `ARK_SECRET_KEY`.
+
+If you are locked out or SMTP is unreachable, use a recovery code or run the break-glass CLI on the host:
+
+```sh
+# Regenerate 10 recovery codes
+docker compose -f deployments/docker-compose.yml --env-file .env --profile app \
+  exec api /ark auth reset-2fa --email you@example.com
+
+# Disable email 2FA until re-enabled in Settings
+docker compose -f deployments/docker-compose.yml --env-file .env --profile app \
+  exec api /ark auth reset-2fa --email you@example.com --disable
+
+# Reset password and revoke active sessions
+docker compose -f deployments/docker-compose.yml --env-file .env --profile app \
+  exec -T api /ark auth reset-password --email you@example.com --password-stdin < password.txt
+```
+
+Settings -> Backup exports and imports non-secret configuration (mail host settings, bookmarks, widgets, connectors, embeds) as YAML. Passwords, API tokens, sessions, and embed tokens are never exported.
+
+## Connectors
+
+Add and test connectors from their respective pages. Raw telemetry snapshots are pruned after 7 days; hourly rollups are kept for 30 days.
+
+- Proxmox VE: create a `PVEAuditor` API token (`pveum user add ark@pve`, `pveum acl modify / --users ark@pve --roles PVEAuditor`, `pveum user token add ark@pve dashboard --privsep 0`). To enable VM/LXC power actions, opt in on the connector and grant `VM.PowerMgmt` on `/vms` (`pveum role add ArkPower --privs VM.PowerMgmt`, `pveum acl modify /vms --users ark@pve --roles PVEAuditor,ArkPower`). Destructive `stop` and `shutdown` actions require typing the guest name and are logged to the audit log.
+- Tailscale: create an OAuth client with `devices:core:read` (recommended, non-expiring) or a 90-day API key.
+- Grafana: create a `Viewer` service account token. Supports firing/pending alerts, dashboard search in `Cmd+K`, and up to 12 Prometheus/Loki metric query cards rendered with `uPlot`.
+- CLIProxyAPI: enable `remote-management` in [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)'s `config.yaml` and enter the base URL (without `/v1`) and management secret key.
+
+## Embeds and badges
+
+Create shareable embeds under Embeds or from any Overview widget card. Each embed gets a revocable 192-bit token:
+
+```html
+<iframe src="https://ark.example.com/embed/<token>?theme=dark&palette=stark" title="Proxmox" width="420" height="330"></iframe>
+```
+
+```markdown
+![Proxmox](https://ark.example.com/badge/<token>.svg)
+```
+
+Internal IPs, hostnames, emails, URLs, PromQL expressions, API keys, and raw error strings are redacted by default via an allowlist sanitizer (`internal/core/services/embeds/sanitize.go`). Restrict framing per embed via `allowed_origins` (`Content-Security-Policy: frame-ancestors`).
+
+Query parameters:
+
+- `/embed/<token>`: `theme` (`light`, `dark`, `auto`), `palette` (`stark`, `soft`), `accent` (`0-360`, default `195`), `bg` (`transparent`)
+- `/badge/<token>.svg`: `theme` (`light`, `dark`, `auto`), `style` (`stark`, `soft`), `label` (custom left label)
+
+## Updates
+
+The API checks GitHub Releases every 6 hours (or on demand in Settings -> Updates) and never applies updates automatically. To enable one-click updates from the UI, set `ARK_UPDATER_TOKEN` (`openssl rand -hex 32`) in `.env` and start Compose with `--profile app --profile updater`.
+
+When triggered, `ark-updater` pre-pulls the target images, updates `ARK_VERSION` in `.env`, recreates `api`, `web`, and `proxy`, verifies container health, and automatically rolls back to the previously running version on failure before updating itself last. Database migrations are not rolled back automatically, so back up Postgres before major upgrades.
+
+While this repository is private, set `ARK_GITHUB_TOKEN` (fine-grained PAT with `Contents: Read-only`) for release checks and mount `/root/.docker:/root/.docker:ro` onto `updater` via `deployments/docker-compose.override.yml` if pulling private GHCR images.
+
+## Development
+
+Requires Go 1.27, Node 22+, Docker, `sqlc`, and `golangci-lint`.
+
+```sh
+npm --prefix web ci
+make db-up      # PostgreSQL on 127.0.0.1:5432
+make run        # Go API on :8080
+make web-dev    # React Router dev server on :5173
+```
+
+Key targets:
+
+- `make check`: Go tests (`-race`), `golangci-lint`, `sqlc diff`, `go mod tidy -diff`, OpenAPI/TS schema check, `oxlint`, Prettier, Vitest, and production web build
+- `make test-db`: storage, auth, and end-to-end tests (`cmd/ark/e2e_test.go`) against PostgreSQL 17
+- `make sqlc`: regenerate `sqlc` query code
+- `make gen-api`: regenerate `api/openapi.json` and `web/app/api/schema.d.ts`
+
+Tagging `vX.Y.Z` on `main` triggers `.github/workflows/release.yml`, building `linux/amd64` and `linux/arm64` images for `api`, `web`, `proxy`, and `updater` and publishing a GitHub Release.

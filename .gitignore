@@ -1,0 +1,18 @@
+.idea/
+.DS_Store
+*.log
+
+# Settings and secrets of one machine. .env.example is the documented template.
+.env
+.env.*
+!.env.example
+deployments/docker-compose.override.yml
+
+# Build and test output
+bin/
+dist/
+coverage*
+
+web/node_modules/
+web/build/
+web/.react-router/
