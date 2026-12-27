@@ -1,0 +1,6880 @@
+{
+  "components": {
+    "schemas": {
+      "ApplyUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "description": "The latest release, which has to be newer than what runs",
+            "examples": [
+              "1.2.3"
+            ],
+            "maxLength": 64,
+            "minLength": 5,
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+            "patternDescription": "a version such as 1.2.3",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "AuditBody": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "examples": [
+              "auth.login.2fa"
+            ],
+            "type": "string"
+          },
+          "actor_email": {
+            "description": "Empty when nobody was signed in",
+            "type": "string"
+          },
+          "actor_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": "string"
+          },
+          "via_cloudflare": {
+            "type": "boolean"
+          },
+          "via_tailnet": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "actor_email",
+          "actor_name",
+          "target_type",
+          "target_id",
+          "ip_address",
+          "via_cloudflare",
+          "via_tailnet",
+          "metadata",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AuditPage": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditBody"
+            },
+            "type": "array"
+          },
+          "next_before": {
+            "description": "The before of the next page, or 0 on the last",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "next_before"
+        ],
+        "type": "object"
+      },
+      "AuthMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "Whether this installation asks people to sign in",
+            "type": "boolean"
+          },
+          "setup": {
+            "description": "How far the first-run setup got",
+            "enum": [
+              "pending",
+              "complete"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "setup"
+        ],
+        "type": "object"
+      },
+      "BookmarkBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/ProbeBody",
+            "description": "The latest probe, once there is one"
+          },
+          "probe": {
+            "$ref": "#/components/schemas/ProbeSettings"
+          },
+          "recent": {
+            "description": "The last few probes, the oldest first",
+            "items": {
+              "$ref": "#/components/schemas/ProbePoint"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "group_name",
+          "title",
+          "url",
+          "description",
+          "icon",
+          "probe",
+          "recent",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "BookmarkList": {
+        "additionalProperties": false,
+        "properties": {
+          "bookmarks": {
+            "items": {
+              "$ref": "#/components/schemas/BookmarkBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bookmarks"
+        ],
+        "type": "object"
+      },
+      "BookmarkOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Those left out follow in the order they had",
+            "items": {
+              "$ref": "#/components/schemas/BookmarkPlace"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BookmarkPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "group_name": {
+            "description": "The group it moves to",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "BookmarkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "group_name": {
+            "description": "Empty is Services",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "icon": {
+            "description": "An emoji, a few letters, or the address of a picture",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "probe": {
+            "$ref": "#/components/schemas/ProbeSettings"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "url": {
+            "description": "Starts with http:// or https://",
+            "examples": [
+              "https://nas.example.com"
+            ],
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "type": "object"
+      },
+      "BookmarkView": {
+        "additionalProperties": false,
+        "properties": {
+          "availability_pct": {
+            "description": "The part of the last checks that were answered",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "latencies": {
+            "description": "One for each of the times, null without an answer",
+            "items": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          },
+          "times": {
+            "description": "Seconds since 1970",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Only if the embed is set up to show links",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "latency_ms",
+          "availability_pct",
+          "times",
+          "latencies"
+        ],
+        "type": "object"
+      },
+      "BookmarksView": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "How many of them are checked at all",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookmarkView"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "How many there are. The items may be fewer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "up": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "up",
+          "checked"
+        ],
+        "type": "object"
+      },
+      "CLIProxyQuotaView": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "remaining_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "resets_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "remaining_pct",
+          "resets_at"
+        ],
+        "type": "object"
+      },
+      "CLIProxyView": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts_healthy": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "accounts_total": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "in_flight": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quota_remaining_pct": {
+            "description": "What is left at the provider with the least",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "quotas": {
+            "items": {
+              "$ref": "#/components/schemas/CLIProxyQuotaView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "in_flight",
+          "accounts_healthy",
+          "accounts_total",
+          "quota_remaining_pct",
+          "quotas"
+        ],
+        "type": "object"
+      },
+      "ClientBody": {
+        "additionalProperties": false,
+        "properties": {
+          "direct_tailnet": {
+            "type": "boolean"
+          },
+          "real_ip": {
+            "type": "string"
+          },
+          "via_cloudflare": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "real_ip",
+          "direct_tailnet",
+          "via_cloudflare"
+        ],
+        "type": "object"
+      },
+      "ConfirmRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password"
+        ],
+        "type": "object"
+      },
+      "ConnectorBody": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_secret": {
+            "description": "Whether credentials are saved",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "proxmox",
+              "tailscale",
+              "grafana",
+              "cliproxy"
+            ],
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_polled_at": {
+            "description": "Null before the first poll",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_status": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "poll_interval_sec": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "enabled",
+          "config",
+          "has_secret",
+          "poll_interval_sec",
+          "last_status",
+          "last_error",
+          "last_polled_at",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ConnectorList": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "The kinds that this version can connect to",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "connectors",
+          "available"
+        ],
+        "type": "object"
+      },
+      "ConnectorReport": {
+        "additionalProperties": false,
+        "properties": {
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorBody"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/SnapshotBody",
+            "description": "Missing before the first poll"
+          }
+        },
+        "required": [
+          "connector"
+        ],
+        "type": "object"
+      },
+      "ConnectorRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {},
+            "description": "Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify",
+            "type": "object"
+          },
+          "enabled": {
+            "description": "Whether it is polled, which it is unless this says otherwise",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "proxmox",
+              "tailscale",
+              "grafana",
+              "cliproxy"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "poll_interval_sec": {
+            "default": 30,
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "secret": {
+            "additionalProperties": {},
+            "description": "The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else",
+            "type": "object",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ConnectorSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {},
+            "description": "Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify",
+            "type": "object"
+          },
+          "enabled": {
+            "description": "Whether it is polled, which it is unless this says otherwise",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "poll_interval_sec": {
+            "default": 30,
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "secret": {
+            "additionalProperties": {},
+            "description": "The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else",
+            "type": "object",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "ConnectorTestReport": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why it did not work",
+            "type": "string"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "description": "What answered",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "DatabaseHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "latencyMs": {
+            "description": "How long the check took, in milliseconds",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "status": {
+            "description": "Whether the database answers",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "latencyMs"
+        ],
+        "type": "object"
+      },
+      "DeviceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Firefox on Linux"
+            ],
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "ip_address",
+          "created_at",
+          "last_used_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "DeviceList": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "devices"
+        ],
+        "type": "object"
+      },
+      "EmbedBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/components/schemas/EmbedConfig"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "system_health",
+              "bookmarks",
+              "bookmark_status",
+              "proxmox_overview",
+              "tailscale_overview",
+              "grafana_alerts",
+              "grafana_metric",
+              "cliproxy_overview"
+            ],
+            "type": "string"
+          },
+          "source_id": {
+            "description": "The bookmark or the connector it is about, which may be gone",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "token": {
+            "description": "The embed is at /embed/{token}, and its badge at /badge/{token}.svg",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "title",
+          "kind",
+          "source_id",
+          "config",
+          "allowed_origins",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "EmbedConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "badge_label": {
+            "description": "The left side of the badge, instead of the usual one",
+            "maxLength": 60,
+            "type": "string"
+          },
+          "group_name": {
+            "description": "For bookmarks: the only group to show",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "query_id": {
+            "description": "For grafana_metric, which needs it: the id of a query of the connector",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "show_alert_names": {
+            "description": "For grafana_alerts: also show the names of those that fire",
+            "type": "boolean"
+          },
+          "show_links": {
+            "description": "For bookmarks and bookmark_status: also show where they lead",
+            "type": "boolean"
+          },
+          "show_names": {
+            "description": "For proxmox_overview: also show the nodes by name",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "EmbedEvents": {
+        "additionalProperties": false,
+        "properties": {
+          "embed": {
+            "$ref": "#/components/schemas/EmbedView",
+            "description": "What is on the embed now"
+          },
+          "gone": {
+            "$ref": "#/components/schemas/EmbedGone",
+            "description": "The address is of no use any more. The stream ends"
+          }
+        },
+        "required": [
+          "embed",
+          "gone"
+        ],
+        "type": "object"
+      },
+      "EmbedGone": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "EmbedList": {
+        "additionalProperties": false,
+        "properties": {
+          "embeds": {
+            "items": {
+              "$ref": "#/components/schemas/EmbedBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "embeds"
+        ],
+        "type": "object"
+      },
+      "EmbedRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "description": "The sites that may frame it, such as https://example.com. None means any",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/components/schemas/EmbedConfig"
+          },
+          "enabled": {
+            "description": "Whether strangers can see it, which they can unless this says otherwise",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "system_health",
+              "bookmarks",
+              "bookmark_status",
+              "proxmox_overview",
+              "tailscale_overview",
+              "grafana_alerts",
+              "grafana_metric",
+              "cliproxy_overview"
+            ],
+            "type": "string"
+          },
+          "source_id": {
+            "description": "The bookmark or the connector it is about. system_health and bookmarks have none",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title"
+        ],
+        "type": "object"
+      },
+      "EmbedSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "description": "The sites that may frame it, such as https://example.com. None means any",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/components/schemas/EmbedConfig"
+          },
+          "enabled": {
+            "description": "Whether strangers can see it, which they can unless this says otherwise",
+            "type": "boolean"
+          },
+          "source_id": {
+            "description": "The bookmark or the connector it is about. system_health and bookmarks have none",
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "EmbedView": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origins": {
+            "description": "The sites that may frame it. None means any",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bookmarks": {
+            "$ref": "#/components/schemas/BookmarksView",
+            "description": "For bookmarks and bookmark_status"
+          },
+          "cliproxy": {
+            "$ref": "#/components/schemas/CLIProxyView"
+          },
+          "grafana_alerts": {
+            "$ref": "#/components/schemas/GrafanaAlertsView"
+          },
+          "grafana_metric": {
+            "$ref": "#/components/schemas/GrafanaMetricView"
+          },
+          "kind": {
+            "enum": [
+              "system_health",
+              "bookmarks",
+              "bookmark_status",
+              "proxmox_overview",
+              "tailscale_overview",
+              "grafana_alerts",
+              "grafana_metric",
+              "cliproxy_overview"
+            ],
+            "type": "string"
+          },
+          "proxmox": {
+            "$ref": "#/components/schemas/ProxmoxView"
+          },
+          "status": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          },
+          "system_health": {
+            "$ref": "#/components/schemas/SystemHealthView"
+          },
+          "tailscale": {
+            "$ref": "#/components/schemas/TailscaleView"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When this was measured. Null while nothing is known",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "status",
+          "updated_at",
+          "allowed_origins"
+        ],
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'",
+            "type": "string"
+          },
+          "message": {
+            "description": "Error message text",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value at the given location"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorModel": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "A human-readable explanation specific to this occurrence of the problem.",
+            "examples": [
+              "Property foo is required but is missing."
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "description": "Optional list of individual error details",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "instance": {
+            "description": "A URI reference that identifies the specific occurrence of the problem.",
+            "examples": [
+              "https://example.com/error-log/abc123"
+            ],
+            "format": "uri",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP status code",
+            "examples": [
+              400
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "A short, human-readable summary of the problem type. This value should not change between occurrences of the error.",
+            "examples": [
+              "Bad Request"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "A URI reference to human-readable documentation for the error.",
+            "examples": [
+              "https://example.com/errors/example"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GrafanaAlertsView": {
+        "additionalProperties": false,
+        "properties": {
+          "firing": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "names": {
+            "description": "Those that fire. Only if the embed is set up to show their names",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pending": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "firing",
+          "pending",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "GrafanaMetricView": {
+        "additionalProperties": false,
+        "properties": {
+          "timestamps": {
+            "description": "Seconds since 1970, of the last hour",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "description": "Null when there is none that is recent",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "values": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "unit",
+          "value",
+          "timestamps",
+          "values"
+        ],
+        "type": "object"
+      },
+      "HealthReport": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/DatabaseHealth"
+          },
+          "status": {
+            "description": "ok when everything works",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "When this was checked",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "database",
+          "timestamp"
+        ],
+        "type": "object"
+      },
+      "HistoryBody": {
+        "additionalProperties": false,
+        "properties": {
+          "range": {
+            "enum": [
+              "1h",
+              "24h",
+              "7d",
+              "30d"
+            ],
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/HistorySeries"
+            },
+            "type": "array"
+          },
+          "step_sec": {
+            "description": "The seconds each value stands for, or 0 when it is a single measurement",
+            "format": "int64",
+            "type": "integer"
+          },
+          "times": {
+            "description": "Seconds since 1970",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "range",
+          "step_sec",
+          "times",
+          "series"
+        ],
+        "type": "object"
+      },
+      "HistorySeries": {
+        "additionalProperties": false,
+        "properties": {
+          "avg": {
+            "description": "One value for each of the times, null where there was none",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "key": {
+            "examples": [
+              "latency_ms"
+            ],
+            "type": "string"
+          },
+          "max": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "min": {
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "avg",
+          "min",
+          "max"
+        ],
+        "type": "object"
+      },
+      "ImportReport": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "description": "The sections that were applied",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "incomplete_connectors": {
+            "description": "The names of the connectors whose credentials have to be entered",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mail_password_needed": {
+            "description": "Whether the mail password has to be entered again",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applied",
+          "mail_password_needed"
+        ],
+        "type": "object"
+      },
+      "ImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "yaml": {
+            "description": "The text of the file",
+            "maxLength": 524288,
+            "type": "string"
+          }
+        },
+        "required": [
+          "yaml"
+        ],
+        "type": "object"
+      },
+      "LiveChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "updated",
+              "deleted",
+              "reordered",
+              "imported"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "What was changed. Missing when it was all of them",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "LiveEvents": {
+        "additionalProperties": false,
+        "properties": {
+          "bookmark.changed": {
+            "$ref": "#/components/schemas/LiveChange"
+          },
+          "bookmark.probe": {
+            "$ref": "#/components/schemas/LiveProbe"
+          },
+          "connector.changed": {
+            "$ref": "#/components/schemas/LiveChange"
+          },
+          "connector.snapshot": {
+            "$ref": "#/components/schemas/LiveSnapshot"
+          },
+          "embed.changed": {
+            "$ref": "#/components/schemas/LiveChange"
+          },
+          "resync": {
+            "$ref": "#/components/schemas/LiveResync",
+            "description": "Events were left out: load everything again"
+          },
+          "update.changed": {
+            "$ref": "#/components/schemas/LiveUpdate",
+            "description": "There is another release, or an update moved on: ask for the status of updates again"
+          },
+          "widget.changed": {
+            "$ref": "#/components/schemas/LiveChange"
+          }
+        },
+        "required": [
+          "bookmark.probe",
+          "bookmark.changed",
+          "connector.snapshot",
+          "connector.changed",
+          "widget.changed",
+          "embed.changed",
+          "update.changed",
+          "resync"
+        ],
+        "type": "object"
+      },
+      "LiveProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "bookmark_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "probe": {
+            "$ref": "#/components/schemas/ProbeBody"
+          }
+        },
+        "required": [
+          "bookmark_id",
+          "probe"
+        ],
+        "type": "object"
+      },
+      "LiveResync": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "LiveSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "connector_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the status is not ok",
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/SnapshotBody"
+          }
+        },
+        "required": [
+          "connector_id",
+          "snapshot"
+        ],
+        "type": "object"
+      },
+      "LiveUpdate": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "LoginReport": {
+        "additionalProperties": false,
+        "properties": {
+          "email_hint": {
+            "description": "The address the code goes to, mostly hidden",
+            "type": "string"
+          },
+          "mail_error": {
+            "description": "Why no code was sent. A recovery code still works.",
+            "enum": [
+              "not_configured",
+              "send_failed"
+            ],
+            "type": "string"
+          },
+          "mail_sent": {
+            "description": "With mfa_required: whether a code is on its way",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "signed_in",
+              "mfa_required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "LoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "MailBody": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "from_address": {
+            "type": "string"
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "has_password": {
+            "description": "Whether a password is saved",
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "security": {
+            "enum": [
+              "starttls",
+              "tls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "host",
+          "port",
+          "security",
+          "username",
+          "has_password",
+          "from_address",
+          "from_name"
+        ],
+        "type": "object"
+      },
+      "MailRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "from_address": {
+            "maxLength": 254,
+            "type": "string"
+          },
+          "from_name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "host": {
+            "examples": [
+              "mail.example.com"
+            ],
+            "maxLength": 253,
+            "type": "string"
+          },
+          "password": {
+            "description": "Empty keeps the saved one",
+            "type": "string"
+          },
+          "port": {
+            "examples": [
+              587
+            ],
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "security": {
+            "enum": [
+              "starttls",
+              "tls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Empty for a server that needs no sign-in",
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "security",
+          "from_address"
+        ],
+        "type": "object"
+      },
+      "MailTestReport": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "What the mail server answered",
+            "type": "string"
+          },
+          "sent": {
+            "type": "boolean"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sent",
+          "to"
+        ],
+        "type": "object"
+      },
+      "MailTestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "to": {
+            "description": "Empty is your own address",
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MeReport": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientBody"
+          },
+          "recovery_codes_left": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "security": {
+            "$ref": "#/components/schemas/SecurityBody"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserBody"
+          }
+        },
+        "required": [
+          "user",
+          "security",
+          "recovery_codes_left",
+          "client"
+        ],
+        "type": "object"
+      },
+      "MetaReport": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/AuthMeta"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "mail_configured": {
+            "description": "Whether sign-in codes can be mailed",
+            "type": "boolean"
+          },
+          "name": {
+            "examples": [
+              "The Ark"
+            ],
+            "type": "string"
+          },
+          "publicUrl": {
+            "examples": [
+              "https://ark.example.com"
+            ],
+            "format": "uri",
+            "type": "string"
+          },
+          "setup_required": {
+            "description": "Whether the first account has yet to be created",
+            "type": "boolean"
+          },
+          "version": {
+            "examples": [
+              "0.1.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "commit",
+          "publicUrl",
+          "auth",
+          "setup_required",
+          "mail_configured"
+        ],
+        "type": "object"
+      },
+      "PasswordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "new_password": {
+            "description": "12 to 256 characters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "type": "object"
+      },
+      "PowerReport": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "start",
+              "stop",
+              "shutdown",
+              "reboot"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "qemu",
+              "lxc"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "upid": {
+            "description": "The ID of the task on Proxmox, which goes on by itself",
+            "type": "string"
+          },
+          "vmid": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "upid",
+          "action",
+          "node",
+          "kind",
+          "vmid"
+        ],
+        "type": "object"
+      },
+      "PowerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "stop pulls the plug, shutdown asks the guest to turn itself off",
+            "enum": [
+              "start",
+              "stop",
+              "shutdown",
+              "reboot"
+            ],
+            "type": "string"
+          },
+          "confirm_name": {
+            "description": "The guest's exact name. Needed for stop and shutdown",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "qemu",
+              "lxc"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "description": "The node the guest is on",
+            "maxLength": 63,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$",
+            "patternDescription": "letters, digits, dashes and dots",
+            "type": "string"
+          },
+          "vmid": {
+            "format": "int64",
+            "maximum": 999999999,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node",
+          "kind",
+          "vmid",
+          "action"
+        ],
+        "type": "object"
+      },
+      "ProbeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "http_status": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "description": "Null when there was no answer",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Why the status is not ok",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "latency_ms",
+          "checked_at"
+        ],
+        "type": "object"
+      },
+      "ProbePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "latency_ms"
+        ],
+        "type": "object"
+      },
+      "ProbeSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "interval_sec": {
+            "default": 60,
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "target": {
+            "description": "An address for http, host:port for tcp. Empty is the bookmark's own address",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "tls_skip_verify": {
+            "description": "Accept any certificate",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "none",
+              "http",
+              "tcp"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ProxmoxNodeView": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disk_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "mem_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "online",
+          "cpu_pct",
+          "mem_pct",
+          "disk_pct"
+        ],
+        "type": "object"
+      },
+      "ProxmoxView": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu": {
+            "description": "One percentage for each of the times",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "cpu_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disk_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lxcs_running": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lxcs_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mem": {
+            "description": "One percentage for each of the times",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "mem_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "nodes": {
+            "description": "Only if the embed is set up to show names",
+            "items": {
+              "$ref": "#/components/schemas/ProxmoxNodeView"
+            },
+            "type": "array"
+          },
+          "nodes_online": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nodes_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "times": {
+            "description": "Seconds since 1970, of the last hour",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "vms_running": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "vms_total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nodes_online",
+          "nodes_total",
+          "vms_running",
+          "vms_total",
+          "lxcs_running",
+          "lxcs_total",
+          "cpu_pct",
+          "mem_pct",
+          "disk_pct",
+          "times",
+          "cpu",
+          "mem"
+        ],
+        "type": "object"
+      },
+      "RecoveryCodes": {
+        "additionalProperties": false,
+        "properties": {
+          "recovery_codes": {
+            "description": "Each works once in place of a code from the mail. Shown only now.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recovery_codes"
+        ],
+        "type": "object"
+      },
+      "ReleaseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "html_url": {
+            "description": "Its page on GitHub, or empty",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What is new, in Markdown",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tag": {
+            "examples": [
+              "v1.2.3"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "examples": [
+              "1.2.3"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "tag",
+          "title",
+          "notes",
+          "html_url",
+          "published_at"
+        ],
+        "type": "object"
+      },
+      "SearchHit": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "bookmark, widget, connector, or what a connector calls it",
+            "examples": [
+              "bookmark"
+            ],
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "description": "A path of the dashboard, an http or https address, or empty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "subtitle",
+          "url"
+        ],
+        "type": "object"
+      },
+      "SearchReport": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "SecurityBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email_2fa_enabled": {
+            "type": "boolean"
+          },
+          "tailnet_fast_path_enabled": {
+            "description": "No code for devices that connect directly over the tailnet",
+            "type": "boolean"
+          },
+          "trusted_device_days": {
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "email_2fa_enabled",
+          "tailnet_fast_path_enabled",
+          "trusted_device_days"
+        ],
+        "type": "object"
+      },
+      "SecurityPatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email_2fa_enabled": {
+            "type": "boolean"
+          },
+          "tailnet_fast_path_enabled": {
+            "type": "boolean"
+          },
+          "trusted_device_days": {
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SessionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "description": "Whether this request belongs to it",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Firefox on Linux"
+            ],
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_agent": {
+            "type": "string"
+          },
+          "via_tailnet": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "user_agent",
+          "ip_address",
+          "via_tailnet",
+          "current",
+          "created_at",
+          "last_seen_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "SessionList": {
+        "additionalProperties": false,
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "type": "object"
+      },
+      "SetupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "email": {
+            "description": "Where sign-in codes go",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "password": {
+            "description": "12 to 256 characters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "password"
+        ],
+        "type": "object"
+      },
+      "SnapshotBody": {
+        "additionalProperties": false,
+        "properties": {
+          "latency_ms": {
+            "description": "Null when there was no answer",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "payload": {
+            "additionalProperties": {},
+            "description": "The fields depend on the kind of connector",
+            "type": "object"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "latency_ms",
+          "payload",
+          "recorded_at"
+        ],
+        "type": "object"
+      },
+      "SystemHealthView": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "database"
+        ],
+        "type": "object"
+      },
+      "TailscaleView": {
+        "additionalProperties": false,
+        "properties": {
+          "devices_online": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exit_nodes_online": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key_health": {
+            "description": "warning when a key has expired or is about to",
+            "enum": [
+              "ok",
+              "warning"
+            ],
+            "type": "string"
+          },
+          "online": {
+            "description": "The devices online at each of the times",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "times": {
+            "description": "Seconds since 1970, of the last hour",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "devices_online",
+          "devices_total",
+          "exit_nodes_online",
+          "key_health",
+          "times",
+          "online"
+        ],
+        "type": "object"
+      },
+      "UpdateJobBody": {
+        "additionalProperties": false,
+        "properties": {
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "log_tail": {
+            "description": "The end of what the updater did",
+            "type": "string"
+          },
+          "message": {
+            "description": "How it is going, or how it went",
+            "type": "string"
+          },
+          "previous_version": {
+            "description": "What ran when it was started",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "idle before the first one",
+            "enum": [
+              "idle",
+              "running",
+              "succeeded",
+              "rolled_back",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "target_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "target_version",
+          "previous_version",
+          "message",
+          "log_tail"
+        ],
+        "type": "object"
+      },
+      "UpdateNoticesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "email_notify_available": {
+            "description": "Mail about each new release, once",
+            "type": "boolean"
+          },
+          "email_notify_result": {
+            "description": "Mail when an update is finished, was rolled back or failed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email_notify_available",
+          "email_notify_result"
+        ],
+        "type": "object"
+      },
+      "UpdateNoticesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email_notify_available": {
+            "type": "boolean"
+          },
+          "email_notify_result": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateReport": {
+        "additionalProperties": false,
+        "properties": {
+          "check_error": {
+            "description": "Why the last check failed",
+            "type": "string"
+          },
+          "current_version": {
+            "examples": [
+              "1.2.2"
+            ],
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/UpdateJobBody"
+          },
+          "last_checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/ReleaseBody",
+            "description": "Missing while no release is known"
+          },
+          "notifications": {
+            "$ref": "#/components/schemas/UpdateNoticesBody"
+          },
+          "update_available": {
+            "description": "Whether the latest release is newer than what runs. Never for a build that is not a release",
+            "type": "boolean"
+          },
+          "updater_configured": {
+            "description": "Whether an update can be started from here",
+            "type": "boolean"
+          },
+          "updater_error": {
+            "description": "Why the updater does not answer",
+            "type": "string"
+          },
+          "updater_reachable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current_version",
+          "update_available",
+          "updater_configured",
+          "updater_reachable",
+          "job",
+          "notifications"
+        ],
+        "type": "object"
+      },
+      "UserBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "role",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "VerifyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The six digits from the mail, or a recovery code",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "remember_device": {
+            "description": "Ask this browser for no code for a while",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "WidgetBody": {
+        "additionalProperties": false,
+        "properties": {
+          "col_span": {
+            "format": "int64",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "config": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "system_health",
+              "bookmarks",
+              "connector_summary",
+              "proxmox_overview",
+              "tailscale_overview",
+              "grafana_alerts",
+              "cliproxy_overview"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "config",
+          "col_span",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "WidgetList": {
+        "additionalProperties": false,
+        "properties": {
+          "widgets": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "widgets"
+        ],
+        "type": "object"
+      },
+      "WidgetOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Those left out follow in the order they had",
+            "items": {
+              "$ref": "#/components/schemas/WidgetPlace"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "WidgetPatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "col_span": {
+            "format": "int64",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "config": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "col_span"
+        ],
+        "type": "object"
+      },
+      "WidgetPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "col_span": {
+            "description": "Its new width",
+            "format": "int64",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "WidgetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "col_span": {
+            "default": 1,
+            "description": "How many of the four columns it takes",
+            "format": "int64",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "config": {
+            "additionalProperties": {},
+            "description": "What the widget shows. The fields depend on its kind",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "system_health",
+              "bookmarks",
+              "connector_summary",
+              "proxmox_overview",
+              "tailscale_overview",
+              "grafana_alerts",
+              "cliproxy_overview"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "in": "cookie",
+        "name": "ark_session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Self-hosted homelab dashboard and embeddable telemetry hub.",
+    "title": "The Ark API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/audit": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "list-audit",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only entries older than this one, from next_before",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only entries older than this one, from next_before",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The audit log",
+        "tags": [
+          "Audit log"
+        ]
+      }
+    },
+    "/api/v1/auth/devices": {
+      "get": {
+        "operationId": "list-devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The devices that need no code",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/devices/{id}": {
+      "delete": {
+        "operationId": "revoke-device",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Stop trusting a device",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "description": "Checks email and password. Unless the device is trusted, a code is needed next.",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Sign in",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Sign out",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "get-me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Who is signed in",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/password": {
+      "post": {
+        "description": "Signs out everywhere else.",
+        "operationId": "change-password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change the password",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/recovery-codes/regenerate": {
+      "post": {
+        "description": "The codes there were stop working.",
+        "operationId": "regenerate-recovery-codes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace the recovery codes",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/resend-2fa": {
+      "post": {
+        "description": "The code sent before stops working. Wrong codes so far still count.",
+        "operationId": "resend-2fa",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Send another code",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/api/v1/auth/security": {
+      "patch": {
+        "operationId": "update-security",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityPatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change how the account signs in",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions": {
+      "get": {
+        "operationId": "list-sessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Where the account is signed in",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/{id}": {
+      "delete": {
+        "operationId": "revoke-session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Sign a browser out",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/auth/setup": {
+      "post": {
+        "description": "Works only while there is no account. Signs the new admin in.",
+        "operationId": "setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Create the first account",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/api/v1/auth/verify-2fa": {
+      "post": {
+        "description": "Answers 401 to a wrong code, and 410 when the sign-in has to start again.",
+        "operationId": "verify-2fa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Complete a sign-in with a code",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/api/v1/bookmarks": {
+      "get": {
+        "operationId": "list-bookmarks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The bookmarks",
+        "tags": [
+          "Bookmarks"
+        ]
+      },
+      "post": {
+        "operationId": "create-bookmark",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a bookmark",
+        "tags": [
+          "Bookmarks"
+        ]
+      }
+    },
+    "/api/v1/bookmarks/reorder": {
+      "post": {
+        "description": "All of it or nothing.",
+        "operationId": "reorder-bookmarks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Put the bookmarks in another order",
+        "tags": [
+          "Bookmarks"
+        ]
+      }
+    },
+    "/api/v1/bookmarks/{id}": {
+      "delete": {
+        "operationId": "delete-bookmark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove a bookmark and its probes",
+        "tags": [
+          "Bookmarks"
+        ]
+      },
+      "put": {
+        "operationId": "update-bookmark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace a bookmark",
+        "tags": [
+          "Bookmarks"
+        ]
+      }
+    },
+    "/api/v1/bookmarks/{id}/history": {
+      "get": {
+        "description": "Up to a day from single probes, further back by the hour.",
+        "operationId": "get-bookmark-history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "range",
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "How a bookmark's service has been doing",
+        "tags": [
+          "Bookmarks"
+        ]
+      }
+    },
+    "/api/v1/bookmarks/{id}/probe": {
+      "post": {
+        "description": "Answers 200 whether or not it is, and says which.",
+        "operationId": "probe-bookmark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Look now whether a bookmark's service is up",
+        "tags": [
+          "Bookmarks"
+        ]
+      }
+    },
+    "/api/v1/connectors": {
+      "get": {
+        "operationId": "list-connectors",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The connectors",
+        "tags": [
+          "Connectors"
+        ]
+      },
+      "post": {
+        "operationId": "create-connector",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a connector",
+        "tags": [
+          "Connectors"
+        ]
+      }
+    },
+    "/api/v1/connectors/{id}": {
+      "delete": {
+        "operationId": "delete-connector",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove a connector and what was read from it",
+        "tags": [
+          "Connectors"
+        ]
+      },
+      "get": {
+        "operationId": "get-connector",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A connector and what it said last",
+        "tags": [
+          "Connectors"
+        ]
+      },
+      "put": {
+        "operationId": "update-connector",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace a connector's settings",
+        "tags": [
+          "Connectors"
+        ]
+      }
+    },
+    "/api/v1/connectors/{id}/history": {
+      "get": {
+        "description": "Up to a day from single polls, further back by the hour.",
+        "operationId": "get-connector-history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "range",
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A connector's metrics over time",
+        "tags": [
+          "Connectors"
+        ]
+      }
+    },
+    "/api/v1/connectors/{id}/poll": {
+      "post": {
+        "description": "Answers 200 whether or not the system answered, and says which.",
+        "operationId": "poll-connector",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Read from a connector now",
+        "tags": [
+          "Connectors"
+        ]
+      }
+    },
+    "/api/v1/connectors/{id}/proxmox/power": {
+      "post": {
+        "description": "Needs allow_power_actions in the connector's config. Every request that makes sense by itself goes into the audit log, also when it is refused. Answers 424 when Proxmox refuses or does not answer.",
+        "operationId": "power-proxmox-guest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "424": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Failed Dependency"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start, stop or restart a guest",
+        "tags": [
+          "Connectors"
+        ]
+      }
+    },
+    "/api/v1/connectors/{id}/test": {
+      "post": {
+        "description": "Answers 200 whether or not they work, and says which.",
+        "operationId": "test-connector",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorTestReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Try a connector's saved settings",
+        "tags": [
+          "Connectors"
+        ]
+      }
+    },
+    "/api/v1/embeds": {
+      "get": {
+        "operationId": "list-embeds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The widgets for other pages",
+        "tags": [
+          "Embeds"
+        ]
+      },
+      "post": {
+        "operationId": "create-embed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add an embed",
+        "tags": [
+          "Embeds"
+        ]
+      }
+    },
+    "/api/v1/embeds/{id}": {
+      "delete": {
+        "operationId": "delete-embed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove an embed",
+        "tags": [
+          "Embeds"
+        ]
+      },
+      "get": {
+        "operationId": "get-embed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "An embed",
+        "tags": [
+          "Embeds"
+        ]
+      },
+      "put": {
+        "description": "Its kind and its address stay.",
+        "operationId": "update-embed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change an embed",
+        "tags": [
+          "Embeds"
+        ]
+      }
+    },
+    "/api/v1/embeds/{id}/rotate": {
+      "post": {
+        "description": "The old one ends at once, also for the pages that have it open.",
+        "operationId": "rotate-embed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Give an embed another address",
+        "tags": [
+          "Embeds"
+        ]
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "description": "Server-sent events. The name of each is a field of the schema, and its data has that field's type.",
+        "operationId": "stream-events",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveEvents"
+                }
+              }
+            },
+            "description": "The stream"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What happens, as it happens",
+        "tags": [
+          "Live"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "description": "Checks the application and its database. Answers 503, with the same body, when something is down.",
+        "operationId": "get-health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                }
+              }
+            },
+            "description": "Degraded"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/meta": {
+      "get": {
+        "description": "Says what is running and whether it is set up.",
+        "operationId": "get-meta",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Installation metadata",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/public/badges/{file}": {
+      "get": {
+        "operationId": "get-public-badge",
+        "parameters": [
+          {
+            "description": "The embed's token, followed by .svg",
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "description": "The embed's token, followed by .svg",
+              "examples": [
+                "token.svg"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "stark, which is the usual one, or soft",
+            "explode": false,
+            "in": "query",
+            "name": "style",
+            "schema": {
+              "description": "stark, which is the usual one, or soft",
+              "type": "string"
+            }
+          },
+          {
+            "description": "dark, which is the usual one, light, or auto",
+            "explode": false,
+            "in": "query",
+            "name": "theme",
+            "schema": {
+              "description": "dark, which is the usual one, light, or auto",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The left side, instead of the usual one",
+            "explode": false,
+            "in": "query",
+            "name": "label",
+            "schema": {
+              "description": "The left side, instead of the usual one",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The picture",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "An embed as a small picture",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/api/v1/public/embeds/{token}": {
+      "get": {
+        "description": "For whoever has its token. Names, addresses and the reasons of failures are left out.",
+        "operationId": "get-public-embed",
+        "parameters": [
+          {
+            "description": "The secret part of the embed's address",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "description": "The secret part of the embed's address",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "What is on an embed",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/api/v1/public/embeds/{token}/events": {
+      "get": {
+        "description": "Server-sent events. The name of each is a field of the schema, and its data has that field's type. The first comes at once. The stream ends when the embed is turned off or deleted, or gets another token.",
+        "operationId": "stream-public-embed",
+        "parameters": [
+          {
+            "description": "The secret part of the embed's address",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "description": "The secret part of the embed's address",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedEvents"
+                }
+              }
+            },
+            "description": "The stream"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "What is on an embed, as it changes",
+        "tags": [
+          "Public"
+        ]
+      }
+    },
+    "/api/v1/search": {
+      "get": {
+        "operationId": "search",
+        "parameters": [
+          {
+            "description": "Words that all have to be there",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that all have to be there",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Find something by name",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/settings/export": {
+      "get": {
+        "description": "A YAML file without passwords, keys, sessions or hashes.",
+        "operationId": "export-settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Download the settings",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/import": {
+      "post": {
+        "description": "All of it or nothing. A section that the file leaves out stays as it is. Its bookmarks and widgets replace those there are; its connectors and embeds are added or updated.",
+        "operationId": "import-settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Apply a settings file",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/mail": {
+      "get": {
+        "operationId": "get-mail-settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The mail server",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "operationId": "update-mail-settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Set up the mail server",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/mail/test": {
+      "post": {
+        "description": "Answers 200 whether or not the message was sent, and says which.",
+        "operationId": "test-mail-settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailTestReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Send a test message",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/updates/apply": {
+      "post": {
+        "description": "Answers once the updater has begun. It restarts the API too, and goes back to the version before if the new one does not work. Answers 409 while an update runs or when there is no updater, and 424 when the updater does not answer.",
+        "operationId": "apply-update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateJobBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "424": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Failed Dependency"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Install the latest release",
+        "tags": [
+          "Updates"
+        ]
+      }
+    },
+    "/api/v1/updates/check": {
+      "post": {
+        "description": "Answers 200 whether or not GitHub did, and says why it did not in check_error.",
+        "operationId": "check-for-updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Look for a new release now",
+        "tags": [
+          "Updates"
+        ]
+      }
+    },
+    "/api/v1/updates/settings": {
+      "patch": {
+        "operationId": "update-update-settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNoticesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateNoticesBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change what there is mail about",
+        "tags": [
+          "Updates"
+        ]
+      }
+    },
+    "/api/v1/updates/status": {
+      "get": {
+        "description": "Says what is known already. It does not ask GitHub.",
+        "operationId": "get-update-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What runs, what is the latest release, and how the last update went",
+        "tags": [
+          "Updates"
+        ]
+      }
+    },
+    "/api/v1/widgets": {
+      "get": {
+        "description": "A new installation starts with a few widgets.",
+        "operationId": "list-widgets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What the overview shows",
+        "tags": [
+          "Widgets"
+        ]
+      },
+      "post": {
+        "operationId": "create-widget",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a widget",
+        "tags": [
+          "Widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/reorder": {
+      "post": {
+        "description": "All of it or nothing.",
+        "operationId": "reorder-widgets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Move and resize the widgets",
+        "tags": [
+          "Widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/{id}": {
+      "delete": {
+        "operationId": "delete-widget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove a widget",
+        "tags": [
+          "Widgets"
+        ]
+      },
+      "put": {
+        "operationId": "update-widget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetPatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change a widget",
+        "tags": [
+          "Widgets"
+        ]
+      }
+    },
+    "/badge/{file}": {
+      "get": {
+        "operationId": "get-badge",
+        "parameters": [
+          {
+            "description": "The embed's token, followed by .svg",
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "description": "The embed's token, followed by .svg",
+              "examples": [
+                "token.svg"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "stark, which is the usual one, or soft",
+            "explode": false,
+            "in": "query",
+            "name": "style",
+            "schema": {
+              "description": "stark, which is the usual one, or soft",
+              "type": "string"
+            }
+          },
+          {
+            "description": "dark, which is the usual one, light, or auto",
+            "explode": false,
+            "in": "query",
+            "name": "theme",
+            "schema": {
+              "description": "dark, which is the usual one, light, or auto",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The left side, instead of the usual one",
+            "explode": false,
+            "in": "query",
+            "name": "label",
+            "schema": {
+              "description": "The left side, instead of the usual one",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The picture",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "An embed as a small picture",
+        "tags": [
+          "Public"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,116 @@
+package domain
+
+import (
+	"bytes"
+	"encoding/json"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Limits on the widgets of the overview.
+const (
+	MaxWidgets = 50
+	MinColSpan = 1
+	MaxColSpan = 4
+
+	maxConfigSize = 16 * 1024
+)
+
+// WidgetKind is what a widget shows.
+type WidgetKind string
+
+// What a widget can show.
+const (
+	WidgetSystemHealth     WidgetKind = "system_health"
+	WidgetBookmarks        WidgetKind = "bookmarks"
+	WidgetConnectorSummary WidgetKind = "connector_summary"
+	WidgetProxmox          WidgetKind = "proxmox_overview"
+	WidgetTailscale        WidgetKind = "tailscale_overview"
+	WidgetGrafanaAlerts    WidgetKind = "grafana_alerts"
+	WidgetCLIProxy         WidgetKind = "cliproxy_overview"
+)
+
+// WidgetKinds lists them.
+func WidgetKinds() []WidgetKind {
+	return []WidgetKind{
+		WidgetSystemHealth, WidgetBookmarks, WidgetConnectorSummary,
+		WidgetProxmox, WidgetTailscale, WidgetGrafanaAlerts, WidgetCLIProxy,
+	}
+}
+
+// Widget is one box of the overview.
+type Widget struct {
+	ID    uuid.UUID
+	Kind  WidgetKind
+	Title string
+	// Config is what the widget shows, as a JSON object. What is in it is up to the widget.
+	Config json.RawMessage
+	// ColSpan is how many of the overview's four columns it takes.
+	ColSpan   int
+	Position  int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// WidgetPlace is where a widget goes when the overview is rearranged.
+type WidgetPlace struct {
+	ID uuid.UUID
+	// ColSpan is its new width, or nil to keep the one it has.
+	ColSpan *int
+}
+
+// Normalize returns the widget ready to be stored, or says what is wrong with it.
+func (w Widget) Normalize() (Widget, error) {
+	if !slices.Contains(WidgetKinds(), w.Kind) {
+		return Widget{}, Invalid("there is no widget of the kind %q", w.Kind)
+	}
+
+	var err error
+
+	if w.Title, err = NormalizeName(w.Title); err != nil {
+		return Widget{}, Invalid("the title must have 1 to %d characters, on one line", MaxNameLength)
+	}
+
+	if w.ColSpan == 0 {
+		w.ColSpan = MinColSpan
+	}
+
+	if err := ValidateColSpan(w.ColSpan); err != nil {
+		return Widget{}, err
+	}
+
+	if w.Config, err = normalizeObject(w.Config, "the widget's config"); err != nil {
+		return Widget{}, err
+	}
+
+	return w, nil
+}
+
+// ValidateColSpan says what is wrong with a widget's width, if anything.
+func ValidateColSpan(span int) error {
+	if span < MinColSpan || span > MaxColSpan {
+		return Invalid("a widget is %d to %d columns wide", MinColSpan, MaxColSpan)
+	}
+
+	return nil
+}
+
+// normalizeObject returns a JSON object without spaces, which is {} for nothing.
+func normalizeObject(raw json.RawMessage, name string) (json.RawMessage, error) {
+	if trimmed := bytes.TrimSpace(raw); len(trimmed) == 0 || string(trimmed) == "null" {
+		return json.RawMessage("{}"), nil
+	}
+
+	clean, err := CleanObject(raw)
+	if err != nil {
+		return nil, Invalid("%s must be an object", name)
+	}
+
+	if len(clean) > maxConfigSize {
+		return nil, Invalid("%s must be at most %d KiB", name, maxConfigSize/1024)
+	}
+
+	return clean, nil
+}

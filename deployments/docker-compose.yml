@@ -1,0 +1,174 @@
+# Alone, this starts Postgres for local development: make db-up.
+# With the app profile it runs everything from the released images, with the settings of .env
+# at the repository root (see .env.example):
+#   docker compose -f deployments/docker-compose.yml --env-file .env --profile app up -d
+# make up builds the images from this checkout instead (docker-compose.build.yml).
+# The tailscale profile adds a way into the tailnet for a machine that is not on it itself, and
+# the updater profile lets an admin install releases from the settings.
+name: the-ark
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ark
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ark
+    # On this machine only, for make run.
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while the image sets the database up, it answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ark -d ark"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Not published: clients reach it through the proxy, under /api.
+  api:
+    profiles: [app]
+    image: ${ARK_IMAGE_PREFIX:-ghcr.io/lein3000zzz/the-ark}-api:${ARK_VERSION:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ARK_DATABASE_URL: postgres://ark:${POSTGRES_PASSWORD:-change-me}@postgres:5432/ark?sslmode=disable
+      ARK_SECRET_KEY: ${ARK_SECRET_KEY:-} # required: the server says so and stops without it
+      ARK_PUBLIC_URL: ${ARK_PUBLIC_URL:-http://localhost:3000}
+      # The first account, if it is not to be made in the browser.
+      ARK_ADMIN_EMAIL: ${ARK_ADMIN_EMAIL:-}
+      ARK_ADMIN_PASSWORD: ${ARK_ADMIN_PASSWORD:-}
+      # The proxy below, whose address is in this network.
+      ARK_TRUSTED_PROXIES: ${ARK_TRUSTED_PROXIES:-${ARK_SUBNET:-172.30.249.0/24}}
+      ARK_TUNNEL_PROXIES: ${ARK_TUNNEL_PROXIES:-}
+      # http://tailscale:1055 with the tailscale profile.
+      ARK_CONNECTOR_PROXY: ${ARK_CONNECTOR_PROXY:-}
+      # Looking for releases, and the updater below, which has the same token.
+      ARK_UPDATE_CHECK_INTERVAL: ${ARK_UPDATE_CHECK_INTERVAL:-6h}
+      ARK_GITHUB_REPO: ${ARK_GITHUB_REPO:-lein3000zzz/the-ark}
+      ARK_GITHUB_TOKEN: ${ARK_GITHUB_TOKEN:-}
+      ARK_GITHUB_API_URL: ${ARK_GITHUB_API_URL:-}
+      ARK_UPDATER_URL: http://updater:8080
+      ARK_UPDATER_TOKEN: ${ARK_UPDATER_TOKEN:-}
+      ARK_LOG_LEVEL: ${ARK_LOG_LEVEL:-info}
+      ARK_LOG_FORMAT: ${ARK_LOG_FORMAT:-json}
+      ARK_ADMIN_ADDR: ${ARK_ADMIN_ADDR:-127.0.0.1:9090}
+      ARK_OTEL_ENDPOINT: ${ARK_OTEL_ENDPOINT:-}
+      ARK_PYROSCOPE_URL: ${ARK_PYROSCOPE_URL:-}
+    networks: [default, tailnet, updates]
+    restart: unless-stopped
+
+  # Not published either, and it must not be: it passes the proxy's X-Forwarded headers on to
+  # the API, which believes them.
+  web:
+    profiles: [app]
+    image: ${ARK_IMAGE_PREFIX:-ghcr.io/lein3000zzz/the-ark}-web:${ARK_VERSION:-latest}
+    depends_on:
+      - api
+    environment:
+      ARK_API_URL: http://api:8080
+    init: true
+    # An update waits for this, and for that of the proxy.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/icon.svg"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  proxy:
+    profiles: [app]
+    image: ${ARK_IMAGE_PREFIX:-ghcr.io/lein3000zzz/the-ark}-proxy:${ARK_VERSION:-latest}
+    depends_on:
+      - api
+      - web
+    environment:
+      ARK_DOMAIN: ${ARK_DOMAIN:-:80}
+      ARK_WEB_TRUSTED_PROXIES: ${ARK_WEB_TRUSTED_PROXIES:-}
+    # IPv4 only: Docker hands IPv6 clients over with the network's own address, which would
+    # hide who they are.
+    ports:
+      - "${ARK_BIND_ADDR:-0.0.0.0}:${ARK_HTTP_PORT:-3000}:80"
+      - "${ARK_BIND_ADDR:-0.0.0.0}:${ARK_HTTPS_PORT:-3443}:443"
+      - "${ARK_BIND_ADDR:-0.0.0.0}:${ARK_HTTPS_PORT:-3443}:443/udp" # HTTP/3
+    volumes:
+      # The certificates, kept across updates.
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "80"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Optional: replaces the containers above with those of a release, when an admin asks for it
+  # in the settings. It never does so by itself. Started with --profile updater, once
+  # ARK_UPDATER_TOKEN is set. It holds the Docker socket, which is as good as root on this
+  # machine, so it is not published, and only the API shares a network with it. Leave the
+  # profile out to update by hand.
+  updater:
+    profiles: [updater]
+    image: ${ARK_IMAGE_PREFIX:-ghcr.io/lein3000zzz/the-ark}-updater:${ARK_VERSION:-latest}
+    environment:
+      ARK_UPDATER_TOKEN: ${ARK_UPDATER_TOKEN:-} # required: it says so and stops without it
+      ARK_UPDATER_SERVICES: api,web,proxy
+    networks: [updates]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # How the last update went, for whichever updater comes after it.
+      - updater-state:/var/lib/ark-updater
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Optional: a device of its own on the tailnet, for connectors to reach what is there. Not
+  # needed when this machine runs Tailscale, whose routes containers use too. Started with
+  # --profile tailscale, and used once ARK_CONNECTOR_PROXY says http://tailscale:1055.
+  tailscale:
+    profiles: [tailscale]
+    image: tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:-the-ark}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      # The key is for the first start alone. After that the device is known by its state.
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      # Without a network device it needs no rights on this machine. What wants to go to the
+      # tailnet goes through its proxy, which is not published.
+      TS_USERSPACE: "true"
+      TS_OUTBOUND_HTTP_PROXY_LISTEN: ":1055"
+      # Nobody on the tailnet may connect to it, as the proxy lets in whoever reaches it.
+      TS_EXTRA_ARGS: --shields-up
+    # With the API alone: nothing that serves the public has a way into the tailnet, and the
+    # API does not take this container for the proxy above.
+    networks: [tailnet]
+    volumes:
+      # Who it is on the tailnet, kept across updates.
+      - tailscale-state:/var/lib/tailscale
+    restart: unless-stopped
+
+# A fixed range, so that the API knows which addresses to trust. Left to itself, Docker may
+# pick one it does not.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${ARK_SUBNET:-172.30.249.0/24}
+  tailnet:
+  # Between the API and the updater, without a way out.
+  updates:
+    internal: true
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:
+  tailscale-state:
+  updater-state:

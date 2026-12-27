@@ -1,0 +1,13 @@
+{{.Title}}
+
+{{.Explanation}}
+
+Asked for: {{.Version}}
+Before: {{.Previous}}
+Running now: {{.Running}}
+Started: {{.Started}}
+Finished: {{.Finished}}
+{{if .Message}}
+What the updater says: {{.Message}}
+{{end}}
+Details: {{.SettingsURL}}

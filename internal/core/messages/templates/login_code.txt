@@ -1,0 +1,7 @@
+Your sign-in code for The Ark:
+
+{{.Code}}
+
+It works for {{.Minutes}} minutes, in the browser where you entered your password.
+
+If this was not you, someone knows your password: sign in and change it. Never pass this code on.

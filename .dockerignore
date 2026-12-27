@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.env
+.env.*
+bin
+dist
+coverage*
+**/*.log
+**/.DS_Store
+web/node_modules
+web/build
+web/.react-router

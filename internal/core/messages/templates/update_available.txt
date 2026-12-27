@@ -1,0 +1,6 @@
+The Ark {{.Version}} is available. This installation runs {{.Current}}.
+
+{{if .URL}}What is new: {{.URL}}
+{{end}}See the release notes and update: {{.SettingsURL}}
+
+Nothing happens by itself: an update starts only when you ask for it. This message is sent once for each release. Turn it off under Settings, Updates.

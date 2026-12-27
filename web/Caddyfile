@@ -1,0 +1,43 @@
+# The one public entrance: the API under /api, the badges it draws under /badge, and the web
+# app everywhere else, on one origin.
+# Set from the environment, as the image is the same for everyone:
+#   ARK_DOMAIN               the site: a domain, for which Caddy gets a certificate, or :80
+#   ARK_WEB_TRUSTED_PROXIES  proxies in front whose X-Forwarded headers are kept, separated
+#                            by spaces; from anyone else those headers are dropped
+#
+# X-Forwarded-For goes on with the address of whoever connected appended, which is what
+# Caddy does by itself. Do not shorten it to the client's address: the API looks for the
+# tunnel's address in it to tell the public internet from the tailnet.
+{
+	admin off
+	servers {
+		trusted_proxies static {$ARK_WEB_TRUSTED_PROXIES:}
+	}
+}
+
+{$ARK_DOMAIN::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Other sites may frame the widgets, and nothing else. Which sites that are is up to each
+	# widget, whose page says so itself. A badge comes with a policy of its own.
+	@page not path /embed/* /badge/*
+	header @page Content-Security-Policy "frame-ancestors 'self'"
+
+	@api path /api/* /badge/*
+	handle @api {
+		reverse_proxy api:8080 {
+			# Server-sent events go out as they come.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

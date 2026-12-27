@@ -1,0 +1,30 @@
+# The images built from this checkout rather than pulled. make up adds this file.
+services:
+  api:
+    image: the-ark-api:dev
+    build:
+      context: ..
+      dockerfile: deployments/api.Dockerfile
+      args:
+        COMMIT: ${ARK_COMMIT:-}
+
+  web:
+    image: the-ark-web:dev
+    build:
+      context: ..
+      dockerfile: deployments/web.Dockerfile
+
+  proxy:
+    image: the-ark-proxy:dev
+    build:
+      context: ..
+      dockerfile: deployments/proxy.Dockerfile
+
+  # It says that such images have no version to update to. For trying it out, and for its status.
+  updater:
+    image: the-ark-updater:dev
+    build:
+      context: ..
+      dockerfile: deployments/updater.Dockerfile
+      args:
+        COMMIT: ${ARK_COMMIT:-}

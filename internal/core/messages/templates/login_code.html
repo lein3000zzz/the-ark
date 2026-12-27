@@ -1,0 +1,5 @@
+{{template "head" .}}<p style="margin:0 0 12px">Your sign-in code:</p>
+<p style="margin:0 0 16px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:32px;font-weight:600;letter-spacing:6px">{{.Code}}</p>
+<p style="margin:0 0 20px">It works for {{.Minutes}} minutes, in the browser where you entered your password.</p>
+<p style="margin:0;color:#6b6b6b;font-size:13px">If this was not you, someone knows your password: sign in and change it. Never pass this code on.</p>
+{{template "foot" .}}

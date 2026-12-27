@@ -1,0 +1,6 @@
+{{template "head" .}}<p style="margin:0 0 4px;font-size:20px;font-weight:600">The Ark {{.Version}} is available</p>
+<p style="margin:0 0 20px">This installation runs {{.Current}}.</p>
+<p style="margin:0 0 20px"><a href="{{.SettingsURL}}" style="display:inline-block;padding:9px 16px;border:1px solid #0a0a0a;color:#0a0a0a;text-decoration:none;font-weight:600">See it and update</a></p>
+{{if .URL}}<p style="margin:0 0 20px"><a href="{{.URL}}" style="color:inherit">Release notes on GitHub</a></p>
+{{end}}<p style="margin:0;color:#6b6b6b;font-size:13px">Nothing happens by itself: an update starts only when you ask for it. This message is sent once for each release. Turn it off under Settings, Updates.</p>
+{{template "foot" .}}

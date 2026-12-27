@@ -1,0 +1,57 @@
+# Once a week, each ecosystem's updates in one pull request to dev.
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: dev
+    labels: [dependencies, ci]
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: dev
+    labels: [dependencies, ci]
+    schedule:
+      interval: weekly
+    groups:
+      javascript:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    labels: [dependencies, ci]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /deployments
+    target-branch: dev
+    labels: [dependencies, ci]
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /deployments
+    target-branch: dev
+    labels: [dependencies, ci]
+    schedule:
+      interval: weekly
+    # A new major version does not start on the old one's data: that takes a dump and restore.
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+    groups:
+      compose:
+        patterns: ["*"]
