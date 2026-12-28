@@ -5,7 +5,6 @@ import { EMBED_PREFIX, parseEmbedOptions } from './embed'
 
 /** What <html> needs for the first paint to be the right one. */
 export interface DocumentLook extends Appearance {
-  accent: number | null
   /** Only an embed has a surface: the page's own background, or none. */
   surface: 'solid' | 'transparent' | null
 }
@@ -20,7 +19,7 @@ export function documentLook(request: Request): DocumentLook {
     return { theme, palette, accent, surface: transparent ? 'transparent' : 'solid' }
   }
 
-  return { ...parseAppearance(request.headers.get('Cookie')), accent: null, surface: null }
+  return { ...parseAppearance(request.headers.get('Cookie')), surface: null }
 }
 
 /** The attributes of <html>. No data-theme means the stylesheet follows the system. */

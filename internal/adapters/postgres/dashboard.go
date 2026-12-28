@@ -150,30 +150,43 @@ func (s *Store) Widgets(ctx context.Context) ([]domain.Widget, error) {
 }
 
 // CreateWidget stores a new widget.
+//
+//nolint:gosec // G115: the cells and columns are few, and there are at most 50 widgets.
 func (s *Store) CreateWidget(ctx context.Context, w domain.Widget) (domain.Widget, error) {
 	return found(toWidget)(s.queries.CreateWidget(ctx, sqlcgen.CreateWidgetParams{
 		ID:       w.ID,
 		Kind:     string(w.Kind),
 		Title:    w.Title,
 		Config:   w.Config,
-		ColSpan:  int32(w.ColSpan),  //nolint:gosec // G115: at most 4.
-		Position: int32(w.Position), //nolint:gosec // G115: there are at most 50.
+		ColSpan:  int32(w.ColSpan),
+		Position: int32(w.Position),
+		BoardID:  w.BoardID,
+		GridX:    int32(w.GridX),
+		GridY:    int32(w.GridY),
+		GridW:    int32(w.GridW),
+		GridH:    int32(w.GridH),
 	}))
 }
 
-// UpdateWidget replaces everything but the kind and the position.
+// UpdateWidget replaces the title and the config.
 func (s *Store) UpdateWidget(ctx context.Context, w domain.Widget) (domain.Widget, error) {
 	return found(toWidget)(s.queries.UpdateWidget(ctx, sqlcgen.UpdateWidgetParams{
-		ID: w.ID, Title: w.Title, Config: w.Config, ColSpan: int32(w.ColSpan), //nolint:gosec // G115: at most 4.
+		ID: w.ID, Title: w.Title, Config: w.Config,
 	}))
 }
 
 // PlaceWidget moves and resizes a widget.
-func (s *Store) PlaceWidget(ctx context.Context, id uuid.UUID, colSpan, position int) error {
+//
+//nolint:gosec // G115: the cells and columns are few, and there are at most 50 widgets.
+func (s *Store) PlaceWidget(ctx context.Context, w domain.Widget) error {
 	return changed(s.queries.PlaceWidget(ctx, sqlcgen.PlaceWidgetParams{
-		ID:       id,
-		ColSpan:  int32(colSpan),  //nolint:gosec // G115: at most 4.
-		Position: int32(position), //nolint:gosec // G115: there are at most 50.
+		ID:       w.ID,
+		ColSpan:  int32(w.ColSpan),
+		Position: int32(w.Position),
+		GridX:    int32(w.GridX),
+		GridY:    int32(w.GridY),
+		GridW:    int32(w.GridW),
+		GridH:    int32(w.GridH),
 	}))
 }
 
@@ -225,6 +238,11 @@ func toWidget(row sqlcgen.DashboardWidget) domain.Widget {
 		Kind:      domain.WidgetKind(row.Kind),
 		Title:     row.Title,
 		Config:    row.Config,
+		BoardID:   row.BoardID,
+		GridX:     int(row.GridX),
+		GridY:     int(row.GridY),
+		GridW:     int(row.GridW),
+		GridH:     int(row.GridH),
 		ColSpan:   int(row.ColSpan),
 		Position:  int(row.Position),
 		CreatedAt: row.CreatedAt,

@@ -1,11 +1,49 @@
-import { ArrowLeft, ArrowRight, GripVertical, Pencil, Share2 } from 'lucide-react'
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  GripVertical,
+  Minus,
+  Move,
+  Pencil,
+  Plus,
+  Share2,
+} from 'lucide-react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { Link } from 'react-router'
 
 import { createBrowserClient, type WidgetBody } from '~/api/client'
-import { move, placesOf, resize, SPAN_CLASSES, SPANS } from '~/lib/layout'
+import {
+  compactUp,
+  GRID_GAP_PX,
+  itemOf,
+  mobileOrder,
+  nudge,
+  placesOf,
+  ROW_UNIT_PX,
+  rowsOf,
+  sameLayout,
+  type GridItem,
+  type GridRect,
+  type Nudge,
+} from '~/lib/grid'
 import { useApi } from '~/lib/use-api'
 import { useArrangement } from '~/lib/use-arrangement'
+import { useGlide } from '~/lib/use-glide'
+import { useGridGesture } from '~/lib/use-grid-gesture'
+
+/** The empty rows below the widgets while they are arranged. */
+const SPARE_ROWS = 2
 
 interface WidgetGridProps {
   widgets: WidgetBody[]
@@ -18,12 +56,20 @@ interface WidgetGridProps {
   reload: () => Promise<void>
 }
 
-/** The widgets in four columns. While editing, they can be moved and resized. */
+/** For the stylesheet, which has a grid only where there is room for one. */
+const cellStyle = ({ x, y, w, h }: GridRect) =>
+  ({ '--column': `${x + 1} / span ${w}`, '--row': `${y + 1} / span ${h}` }) as CSSProperties
+
+/**
+ * The widgets in twelve columns, or one below the other on a narrow screen. While editing, they can
+ * be moved by their headers and resized by their corners, or both from the keyboard.
+ */
 export function WidgetGrid({ widgets, editing, render, onEdit, shareAt, reload }: WidgetGridProps) {
   const { run } = useApi()
   const [failure, setFailure] = useState<string | null>(null)
-  const { shown, preview, save } = useArrangement(
-    widgets,
+  const saved = useMemo(() => widgets.map(itemOf), [widgets])
+  const { shown, save } = useArrangement(
+    saved,
     async (layout) => {
       const outcome = await run(() =>
         createBrowserClient().POST('/api/v1/widgets/reorder', {
@@ -35,14 +81,24 @@ export function WidgetGrid({ widgets, editing, render, onEdit, shareAt, reload }
     },
     reload,
   )
-  const [dragged, setDragged] = useState<string | null>(null)
+  const [arranged, setArranged] = useState<string | null>(null)
   const [said, setSaid] = useState('')
   const grid = useRef<HTMLDivElement>(null)
   const focused = useRef<string | null>(null)
-  // The widget under the pointer that the dragged one has given way to or taken the place of.
-  const passed = useRef<string | null>(null)
+  const panel = useId()
 
-  // An element that is moved loses the focus, which would end a series of moves by keyboard.
+  // A widget that was added or removed since is not in what is being saved.
+  const items = saved.map((item) => shown.find(({ id }) => id === item.id) ?? item)
+  const { gesture, handle } = useGridGesture({
+    grid,
+    items,
+    active: editing,
+    onDrop: arrange,
+    onRelease: (id, offset) => shift(id, offset),
+  })
+  const shift = useGlide(grid, editing, gesture?.id)
+
+  // An element that is moved loses the focus, which would end a series of steps by keyboard.
   useEffect(() => {
     if (focused.current) {
       grid.current?.querySelector<HTMLElement>(focused.current)?.focus()
@@ -50,48 +106,48 @@ export function WidgetGrid({ widgets, editing, render, onEdit, shareAt, reload }
     }
   })
 
-  function arrange(layout: WidgetBody[], widget: WidgetBody, control: string) {
-    const place = layout.findIndex(({ id }) => id === widget.id)
-    const width = layout[place]?.col_span ?? widget.col_span
+  function arrange(layout: readonly GridItem[]) {
+    // What was removed during a drag is no longer known to the API, which would take none of it.
+    const known = layout.filter(({ id }) => items.some((item) => item.id === id))
+    const next = known.length < layout.length ? compactUp(known) : known
 
-    focused.current = `[data-control="${control}-${widget.id}"]`
-    setSaid(
-      `${widget.title}: place ${place + 1} of ${layout.length}, ${width} ${width === 1 ? 'column' : 'columns'} wide`,
-    )
-    void save(layout)
-  }
-
-  /** Each widget that is reached is passed once, or it would jump back and forth. */
-  function dragOver(target: WidgetBody) {
-    if (!dragged || target.id === passed.current) {
-      return
-    }
-
-    passed.current = target.id
-
-    if (target.id !== dragged) {
-      const from = shown.findIndex(({ id }) => id === dragged)
-      const to = shown.findIndex(({ id }) => id === target.id)
-
-      preview(move(shown, from, to))
+    if (!sameLayout(next, items)) {
+      void save(next)
     }
   }
 
-  function drop(event: DragEvent) {
-    if (dragged) {
+  function step(widget: WidgetBody, by: Nudge) {
+    const layout = nudge(items, widget.id, by)
+    const place = layout.find(({ id }) => id === widget.id)
+
+    if (place) {
+      setSaid(`${widget.title}: ${describe(place)}`)
+    }
+
+    arrange(layout)
+  }
+
+  /** The arrow keys on a handle. The handle keeps the focus, wherever its widget goes. */
+  function onArrow(event: KeyboardEvent, widget: WidgetBody, steps: Record<string, Nudge>) {
+    const by = steps[event.key]
+
+    if (by) {
       event.preventDefault()
-      setDragged(null)
-      void save(shown)
+      // Without a step nothing is moved, and nothing has to be given back.
+      if (nudge(items, widget.id, by) !== items) {
+        focused.current = `[data-control="${event.currentTarget.getAttribute('data-control')}"]`
+      }
+
+      step(widget, by)
     }
   }
 
-  function endDrag() {
-    // Let go outside of the grid, or given up with Escape: a drop has cleared this already.
-    if (dragged) {
-      setDragged(null)
-      preview(null)
-    }
-  }
+  const layout = gesture?.layout ?? items
+  const ghost = gesture && layout.find(({ id }) => id === gesture.id)
+  // Nothing changes places on the page during a gesture, as that would end it.
+  const order = mobileOrder(gesture?.origin ?? items)
+  const rows = Math.max(rowsOf(layout), rowsOf(items)) + SPARE_ROWS
+  const chosen = widgets.find(({ id }) => id === arranged)
 
   return (
     <>
@@ -102,89 +158,155 @@ export function WidgetGrid({ widgets, editing, render, onEdit, shareAt, reload }
           {failure}
         </div>
       )}
-      {/* All of it takes a drop, also between the widgets. */}
-      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         ref={grid}
-        className="grid gap-5 md:grid-cols-2 xl:grid-cols-4"
-        onDragOver={(event) => {
-          if (dragged) {
-            event.preventDefault()
-          }
-        }}
-        onDrop={drop}
+        className="widget-grid"
+        data-editing={editing || undefined}
+        style={
+          {
+            '--row-unit': `${ROW_UNIT_PX}px`,
+            '--grid-gap': `${GRID_GAP_PX}px`,
+            '--rows': rows,
+          } as CSSProperties
+        }
       >
-        {shown.map((widget, index) => (
-          // Dragging is for the pointer. The buttons do the same from the keyboard.
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-          <section
-            key={widget.id}
-            id={`widget-${widget.id}`}
-            aria-labelledby={`widget-${widget.id}-title`}
-            className={`lein-box lein-fade grid min-w-0 scroll-mt-5 grid-rows-[auto_1fr] gap-4 p-5 ${
-              SPAN_CLASSES[widget.col_span] ?? ''
-            } ${dragged === widget.id ? 'opacity-50' : ''}`}
-            onDragEnter={() => dragOver(widget)}
-          >
-            <header className="flex flex-wrap items-center justify-between gap-2">
-              <h2
-                id={`widget-${widget.id}-title`}
-                className="flex min-w-0 items-center gap-2 font-medium"
+        {order.map(({ id }) => {
+          const widget = widgets.find((one) => one.id === id)
+          const held = gesture?.id === id
+          // The card that is held is drawn from where it was, and the ghost is where it goes.
+          const place = (held ? gesture.origin : layout).find((one) => one.id === id)
+
+          return (
+            widget &&
+            place && (
+              <section
+                key={id}
+                id={`widget-${id}`}
+                data-card={id}
+                data-held={held || undefined}
+                aria-labelledby={`widget-${id}-title`}
+                className="widget-card lein-box lein-fade scroll-mt-5"
+                style={cellStyle(place)}
               >
-                {editing && (
-                  <span
-                    className="cursor-grab text-muted-foreground"
-                    title="Drag to move"
-                    draggable
-                    onDragStart={(event) => {
-                      event.dataTransfer.effectAllowed = 'move'
-                      event.dataTransfer.setData('text/plain', widget.title)
-
-                      const box = event.currentTarget.closest('section')
-                      if (box) {
-                        event.dataTransfer.setDragImage(box, 20, 20)
-                      }
-
-                      passed.current = widget.id
-                      setDragged(widget.id)
-                    }}
-                    onDragEnd={endDrag}
+                <header
+                  className={`widget-header ${
+                    editing
+                      ? 'select-none lg:cursor-grab lg:touch-none lg:active:cursor-grabbing'
+                      : ''
+                  }`}
+                  {...(editing && handle('move', id))}
+                >
+                  <h2
+                    id={`widget-${id}-title`}
+                    className="flex min-w-0 items-center gap-2 font-medium"
                   >
-                    <GripVertical size={16} aria-hidden />
+                    {editing && (
+                      <GripVertical
+                        size={16}
+                        className="-ml-1 shrink-0 text-muted-foreground max-lg:hidden"
+                        aria-hidden
+                      />
+                    )}
+                    <span className="truncate" title={widget.title}>
+                      {widget.title}
+                    </span>
+                  </h2>
+                  {editing ? (
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        className={`${ICON} max-lg:hidden`}
+                        popoverTarget={panel}
+                        data-control={`move-${id}`}
+                        aria-label={`Arrange ${widget.title}`}
+                        title="Arrange: the arrow keys move it"
+                        onClick={() => {
+                          // The button then opens it here, rather than closing it there.
+                          if (arranged !== id) {
+                            document.getElementById(panel)?.hidePopover()
+                          }
+
+                          setArranged(id)
+                        }}
+                        onKeyDown={(event) => onArrow(event, widget, MOVE_KEYS)}
+                      >
+                        <Move size={13} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className={ICON}
+                        aria-label={`Edit ${widget.title}`}
+                        title="Edit"
+                        onClick={() => onEdit(widget)}
+                      >
+                        <Pencil size={13} aria-hidden />
+                      </button>
+                    </div>
+                  ) : (
+                    <ShareLink title={widget.title} to={shareAt(widget)} />
+                  )}
+                </header>
+                <div className="widget-body">{render(widget)}</div>
+                {editing && (
+                  <button
+                    type="button"
+                    className="widget-resize"
+                    data-control={`size-${id}`}
+                    aria-label={`Resize ${widget.title}`}
+                    title="Drag to resize, or use the arrow keys"
+                    onKeyDown={(event) => onArrow(event, widget, SIZE_KEYS)}
+                    {...handle('resize', id)}
+                  />
+                )}
+                {held && gesture.kind === 'resize' && ghost && (
+                  <span className="lein-chip lein-chip-strong absolute right-7 bottom-2 z-2 bg-card tabular-nums">
+                    {ghost.w} × {ghost.h}
                   </span>
                 )}
-                <span className="truncate">{widget.title}</span>
-              </h2>
-              {!editing && <ShareLink title={widget.title} to={shareAt(widget)} />}
-              {editing && (
-                <Controls
-                  widget={widget}
-                  first={index === 0}
-                  last={index === shown.length - 1}
-                  onMove={(step, control) =>
-                    arrange(move(shown, index, index + step), widget, control)
-                  }
-                  onResize={(span) =>
-                    arrange(resize(shown, widget.id, span), widget, `span${span}`)
-                  }
-                  onEdit={() => onEdit(widget)}
-                />
-              )}
-            </header>
-            <div className="min-w-0">{render(widget)}</div>
-          </section>
-        ))}
+              </section>
+            )
+          )
+        })}
+        {ghost && <div className="widget-ghost" style={cellStyle(ghost)} aria-hidden />}
       </div>
+      {editing && (
+        <Panel
+          id={panel}
+          title={chosen?.title ?? ''}
+          items={items}
+          place={items.find(({ id }) => id === arranged)}
+          onStep={(by) => chosen && step(chosen, by)}
+        />
+      )}
     </>
   )
 }
+
+const ICON = 'lein-button lein-button-icon lein-button-small'
+
+const MOVE_KEYS: Record<string, Nudge> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+}
+
+const SIZE_KEYS: Record<string, Nudge> = {
+  ArrowLeft: 'narrower',
+  ArrowRight: 'wider',
+  ArrowUp: 'shorter',
+  ArrowDown: 'taller',
+}
+
+const describe = ({ x, y, w, h }: GridRect) =>
+  `column ${x + 1}, row ${y + 1}, ${w} wide and ${h} high`
 
 function ShareLink({ title, to }: { title: string; to: string | null }) {
   return (
     to && (
       <Link
         to={to}
-        className="lein-button lein-button-quiet lein-button-icon lein-button-small"
+        className="lein-button lein-button-quiet lein-button-icon lein-button-small shrink-0"
         aria-label={`Share or embed ${title}`}
         title="Share / Embed"
       >
@@ -194,60 +316,83 @@ function ShareLink({ title, to }: { title: string; to: string | null }) {
   )
 }
 
-interface ControlsProps {
-  widget: WidgetBody
-  first: boolean
-  last: boolean
-  onMove: (step: -1 | 1, control: string) => void
-  onResize: (span: number) => void
-  onEdit: () => void
+/**
+ * Keeps the panel where it opened. Its button goes along with the widget, and the panel would go
+ * along with that, away from the pointer that is on one of its steps.
+ */
+function pin(panel: HTMLElement) {
+  const { left, top } = panel.getBoundingClientRect()
+
+  Object.assign(panel.style, { inset: 'auto', left: `${left}px`, top: `${top}px`, margin: '0' })
+  panel.style.setProperty('position-area', 'none')
+  panel.style.setProperty('position-try-fallbacks', 'none')
 }
 
-function Controls({ widget, first, last, onMove, onResize, onEdit }: ControlsProps) {
-  const { id, title } = widget
-  const icon = 'lein-button lein-button-icon lein-button-small'
+interface PanelProps {
+  id: string
+  title: string
+  items: GridItem[]
+  /** Where the widget is that this is about, once there is one. */
+  place: GridItem | undefined
+  onStep: (by: Nudge) => void
+}
+
+/**
+ * Every step as a button, for whoever does not drag. There is one for all widgets, outside of them:
+ * a widget that goes elsewhere would close it.
+ */
+function Panel({ id, title, items, place, onStep }: PanelProps) {
+  const button = (by: Nudge, label: string, icon: ReactNode) => {
+    // Not disabled, as that would take the focus away.
+    const stuck = !place || nudge(items, place.id, by) === items
+
+    return (
+      <button
+        type="button"
+        className={ICON}
+        aria-label={label}
+        title={label}
+        aria-disabled={stuck}
+        onClick={() => !stuck && onStep(by)}
+      >
+        {icon}
+      </button>
+    )
+  }
 
   return (
-    <fieldset className="flex flex-wrap items-center gap-1.5" aria-label={`Layout of ${title}`}>
-      {/* Not disabled at the ends, as that would take the focus away. */}
-      <button
-        type="button"
-        className={icon}
-        data-control={`left-${id}`}
-        aria-label={`Move ${title} left`}
-        aria-disabled={first}
-        onClick={() => !first && onMove(-1, 'left')}
-      >
-        <ArrowLeft size={13} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className={icon}
-        data-control={`right-${id}`}
-        aria-label={`Move ${title} right`}
-        aria-disabled={last}
-        onClick={() => !last && onMove(1, 'right')}
-      >
-        <ArrowRight size={13} aria-hidden />
-      </button>
-      <fieldset className="lein-choice" aria-label={`Width of ${title} in columns`}>
-        {SPANS.map((span) => (
-          <button
-            key={span}
-            type="button"
-            className="px-2! py-0!"
-            data-control={`span${span}-${id}`}
-            aria-label={`${span} ${span === 1 ? 'column' : 'columns'}`}
-            aria-pressed={widget.col_span === span}
-            onClick={() => widget.col_span !== span && onResize(span)}
-          >
-            {span}
-          </button>
-        ))}
-      </fieldset>
-      <button type="button" className={icon} aria-label={`Edit ${title}`} onClick={onEdit}>
-        <Pencil size={13} aria-hidden />
-      </button>
+    <fieldset
+      id={id}
+      popover="auto"
+      className="popover"
+      aria-label={`Arrange ${title}`}
+      onBeforeToggle={({ newState, currentTarget }) =>
+        newState === 'open' && currentTarget.removeAttribute('style')
+      }
+      onToggle={({ newState, currentTarget }) => newState === 'open' && pin(currentTarget)}
+    >
+      <p className="mb-3 max-w-52 truncate text-sm font-medium">{title}</p>
+      <div className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-3 text-sm">
+        <span className="text-muted-foreground">Move</span>
+        <span className="flex gap-1.5">
+          {button('left', 'Move left', <ArrowLeft size={13} aria-hidden />)}
+          {button('up', 'Move up', <ArrowUp size={13} aria-hidden />)}
+          {button('down', 'Move down', <ArrowDown size={13} aria-hidden />)}
+          {button('right', 'Move right', <ArrowRight size={13} aria-hidden />)}
+        </span>
+        <span className="text-muted-foreground">Width</span>
+        <span className="flex items-center gap-1.5">
+          {button('narrower', 'Narrower', <Minus size={13} aria-hidden />)}
+          <span className="w-8 text-center tabular-nums">{place?.w}</span>
+          {button('wider', 'Wider', <Plus size={13} aria-hidden />)}
+        </span>
+        <span className="text-muted-foreground">Height</span>
+        <span className="flex items-center gap-1.5">
+          {button('shorter', 'Shorter', <Minus size={13} aria-hidden />)}
+          <span className="w-8 text-center tabular-nums">{place?.h}</span>
+          {button('taller', 'Taller', <Plus size={13} aria-hidden />)}
+        </span>
+      </div>
     </fieldset>
   )
 }

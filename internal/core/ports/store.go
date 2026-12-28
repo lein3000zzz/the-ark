@@ -152,9 +152,10 @@ type WidgetStore interface {
 	// Widgets lists them in their order.
 	Widgets(ctx context.Context) ([]domain.Widget, error)
 	CreateWidget(ctx context.Context, widget domain.Widget) (domain.Widget, error)
-	// UpdateWidget replaces everything but the kind and the position.
+	// UpdateWidget replaces the title and the config.
 	UpdateWidget(ctx context.Context, widget domain.Widget) (domain.Widget, error)
-	PlaceWidget(ctx context.Context, id uuid.UUID, colSpan, position int) error
+	// PlaceWidget stores where the widget is: its cells, its columns and its position.
+	PlaceWidget(ctx context.Context, widget domain.Widget) error
 	DeleteWidget(ctx context.Context, id uuid.UUID) error
 }
 

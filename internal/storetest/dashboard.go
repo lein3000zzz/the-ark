@@ -164,43 +164,70 @@ func testConnectors(t *testing.T, store ports.Store) {
 func testWidgets(t *testing.T, store ports.Store) {
 	ctx := t.Context()
 
-	add := func(title string, position int) domain.Widget {
+	add := func(title string, position int, rect domain.GridRect) domain.Widget {
 		widget, err := store.CreateWidget(ctx, domain.Widget{
 			ID: uuid.New(), Kind: domain.WidgetBookmarks, Title: title, Config: json.RawMessage(`{"group":"Media"}`),
-			ColSpan: 2, Position: position,
-		})
+			BoardID: domain.DefaultBoard, Position: position,
+		}.At(rect))
 		require.NoError(t, err)
 
 		return widget
 	}
 
-	second, first := add("second", 1), add("first", 0)
+	second := add("second", 1, domain.GridRect{X: 5, Y: 0, W: 7, H: 12})
+	first := add("first", 0, domain.GridRect{W: 5, H: 2})
 
 	listed, err := store.Widgets(ctx)
 	require.NoError(t, err)
 	require.Len(t, listed, 2)
 	assert.Equal(t, []uuid.UUID{first.ID, second.ID}, []uuid.UUID{listed[0].ID, listed[1].ID})
 	assert.JSONEq(t, `{"group":"Media"}`, string(listed[0].Config))
+	assert.Equal(t, domain.DefaultBoard, listed[1].BoardID)
+	assert.Equal(t, domain.GridRect{X: 5, Y: 0, W: 7, H: 12}, listed[1].Rect())
+	assert.Equal(t, 2, listed[1].ColSpan)
+
+	place := domain.GridRect{X: 0, Y: 12, W: 12, H: 6}
+	moved := first.At(place)
+	moved.Title, moved.Position = "not stored", 7
 
 	require.NoError(t, store.InTx(ctx, func(tx ports.Store) error {
 		if err := tx.LockWidgets(ctx); err != nil {
 			return err
 		}
 
-		return tx.PlaceWidget(ctx, first.ID, 4, 7)
+		return tx.PlaceWidget(ctx, moved)
 	}))
 
 	changed := first
-	changed.Title, changed.Config, changed.ColSpan = "changed", json.RawMessage(`{}`), 3
+	changed.Title, changed.Config = "changed", json.RawMessage(`{}`)
 	saved, err := store.UpdateWidget(ctx, changed)
 	require.NoError(t, err)
 	assert.Equal(t, "changed", saved.Title)
-	assert.Equal(t, 3, saved.ColSpan)
-	assert.Equal(t, 7, saved.Position, "an update does not move it")
+	assert.Equal(t, place, saved.Rect(), "an update does not move it")
+	assert.Equal(t, 4, saved.ColSpan)
+	assert.Equal(t, 7, saved.Position)
+	assert.Equal(t, domain.DefaultBoard, saved.BoardID)
+
+	for name, rect := range map[string]domain.GridRect{
+		"left of the grid":  {X: -1, W: 4, H: 4},
+		"above the grid":    {Y: -1, W: 4, H: 4},
+		"right of the grid": {X: 9, W: 4, H: 4},
+		"too narrow":        {W: 1, H: 4},
+		"too wide":          {W: 13, H: 4},
+		"too low":           {W: 4, H: 1},
+		"too high":          {W: 4, H: 13},
+	} {
+		require.Error(t, store.PlaceWidget(ctx, first.At(rect)), name)
+
+		bad := first.At(rect)
+		bad.ID = uuid.New()
+		_, err := store.CreateWidget(ctx, bad)
+		require.Error(t, err, name)
+	}
 
 	require.NoError(t, store.DeleteWidget(ctx, first.ID))
 	require.ErrorIs(t, store.DeleteWidget(ctx, first.ID), domain.ErrNotFound)
-	require.ErrorIs(t, store.PlaceWidget(ctx, first.ID, 1, 0), domain.ErrNotFound)
+	require.ErrorIs(t, store.PlaceWidget(ctx, first), domain.ErrNotFound)
 
 	_, err = store.UpdateWidget(ctx, first)
 	require.ErrorIs(t, err, domain.ErrNotFound)

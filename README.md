@@ -2,7 +2,8 @@
 
 Self-hosted homelab dashboard and embeddable telemetry hub written in Go and TypeScript.
 
-- Customizable 4-column widget grid: each widget is compact, standard or detailed, shows the sections you choose, and can be about one connector
+- 12-column widget grid: drag widgets by their headers, resize them by their corners, or do both from the keyboard. Each widget is compact, standard or detailed, shows the sections you choose, and can be about one connector
+- Light and dark themes, two palettes, and an accent of any hue
 - Command palette (`Cmd+K` / `Ctrl+K`), and service bookmarks with HTTP/TCP health probes, as cards or as a status board with 24-hour uptime and days left on TLS certificates
 - Connectors for Proxmox VE (including guarded VM/LXC power actions), Tailscale, Grafana, and CLIProxyAPI (including guarded management actions)
 - Tokenized `/embed/<token>` iframes and `/badge/<token>.svg` shields with default field redaction and `frame-ancestors` CSP

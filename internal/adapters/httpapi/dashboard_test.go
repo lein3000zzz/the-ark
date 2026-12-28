@@ -142,6 +142,74 @@ func TestWidgetsOverTheAPI(t *testing.T) {
 	b.must(t, http.StatusNotFound, http.MethodDelete, path, nil)
 }
 
+func TestGridOverTheAPI(t *testing.T) {
+	t.Parallel()
+
+	_, b := signedIn(t)
+
+	list := func() []any {
+		return b.must(t, http.StatusOK, http.MethodGet, "/widgets", nil)["widgets"].([]any)
+	}
+	assertPlace := func(widget any, x, y, w, h, colSpan, position int) {
+		t.Helper()
+
+		got := object{}
+		for _, field := range []string{"board_id", "grid_x", "grid_y", "grid_w", "grid_h", "col_span", "position"} {
+			got[field] = widget.(object)[field]
+		}
+
+		assert.Equal(t, object{
+			"board_id": "default", "grid_x": float64(x), "grid_y": float64(y), "grid_w": float64(w), "grid_h": float64(h),
+			"col_span": float64(colSpan), "position": float64(position),
+		}, got)
+	}
+
+	first := list()
+	assertPlace(first[0], 0, 0, 3, 3, 1, 0)
+	assertPlace(first[1], 3, 0, 9, 4, 3, 1)
+
+	added := b.must(t, http.StatusCreated, http.MethodPost, "/widgets", object{
+		"kind": "bookmarks", "title": "Tall", "grid_x": 0, "grid_y": 3, "grid_w": 2, "grid_h": 7,
+	})
+	assertPlace(added, 0, 3, 2, 7, 1, 2)
+
+	b.must(t, http.StatusNoContent, http.MethodPost, "/widgets/reorder", object{"items": []object{
+		{"id": added["id"], "grid_x": 0, "grid_y": 0, "grid_w": 2, "grid_h": 6},
+		{"id": first[0].(object)["id"], "grid_x": 2, "grid_y": 0, "grid_w": 10, "grid_h": 2},
+		{"id": first[1].(object)["id"], "grid_x": 2, "grid_y": 2, "grid_w": 10, "grid_h": 4},
+	}})
+
+	saved := list()
+	assertPlace(saved[0], 0, 0, 2, 6, 1, 0)
+	assertPlace(saved[1], 2, 0, 10, 2, 3, 1)
+	assertPlace(saved[2], 2, 2, 10, 4, 3, 2)
+
+	path := "/widgets/" + added["id"].(string)
+	assertPlace(b.must(t, http.StatusOK, http.MethodPut, path, object{"title": "Tall"}), 0, 0, 2, 6, 1, 0)
+	assertPlace(b.must(t, http.StatusOK, http.MethodPut, path, object{"title": "Tall", "grid_h": 12}), 0, 0, 2, 12, 1, 0)
+
+	for _, bad := range []object{
+		{"grid_x": 11}, {"grid_x": 10, "grid_w": 3}, {"grid_y": -1}, {"grid_w": 1}, {"grid_w": 13}, {"grid_h": 1}, {"grid_h": 13},
+	} {
+		bad["title"] = "Tall"
+		b.must(t, http.StatusUnprocessableEntity, http.MethodPut, path, bad)
+
+		delete(bad, "title")
+		bad["id"] = added["id"]
+		b.must(t, http.StatusUnprocessableEntity, http.MethodPost, "/widgets/reorder", object{"items": []object{bad}})
+	}
+
+	// As older pages and scripts do it.
+	b.must(t, http.StatusNoContent, http.MethodPost, "/widgets/reorder", object{"items": []object{
+		{"id": first[1].(object)["id"], "position": 0, "col_span": 2}, {"id": first[0].(object)["id"], "position": 1, "col_span": 2},
+	}})
+
+	saved = list()
+	assertPlace(saved[0], 0, 0, 6, 4, 2, 0)
+	assertPlace(saved[1], 6, 0, 6, 2, 2, 1)
+	assertPlace(saved[2], 0, 4, 2, 12, 1, 2)
+}
+
 func TestConnectorSecretsAreNeverShown(t *testing.T) {
 	t.Parallel()
 

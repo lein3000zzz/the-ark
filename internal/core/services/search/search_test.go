@@ -28,7 +28,9 @@ func newSearch(t *testing.T) *search.Service {
 		require.NoError(t, err)
 	}
 
-	_, err := store.CreateWidget(ctx, domain.Widget{ID: uuid.New(), Kind: domain.WidgetSystemHealth, Title: "State"})
+	_, err := store.CreateWidget(ctx, domain.Widget{
+		ID: uuid.New(), Kind: domain.WidgetSystemHealth, Title: "State", BoardID: domain.DefaultBoard, GridW: 3, GridH: 3, ColSpan: 1,
+	})
 	require.NoError(t, err)
 
 	add := func(name string, enabled bool, payload string) {
