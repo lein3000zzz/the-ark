@@ -46,6 +46,10 @@ services:
       ARK_TUNNEL_PROXIES: ${ARK_TUNNEL_PROXIES:-}
       # http://tailscale:1055 with the tailscale profile.
       ARK_CONNECTOR_PROXY: ${ARK_CONNECTOR_PROXY:-}
+      # External plugins, in the volume below. The keys and the memory are for all of them.
+      ARK_PLUGINS_DIR: /var/lib/ark/plugins
+      ARK_PLUGIN_TRUSTED_KEYS: ${ARK_PLUGIN_TRUSTED_KEYS:-}
+      ARK_PLUGIN_MEMORY_MB: ${ARK_PLUGIN_MEMORY_MB:-256}
       # Looking for releases, and the updater below, which has the same token.
       ARK_UPDATE_CHECK_INTERVAL: ${ARK_UPDATE_CHECK_INTERVAL:-6h}
       ARK_GITHUB_REPO: ${ARK_GITHUB_REPO:-lein3000zzz/the-ark}
@@ -59,6 +63,9 @@ services:
       ARK_OTEL_ENDPOINT: ${ARK_OTEL_ENDPOINT:-}
       ARK_PYROSCOPE_URL: ${ARK_PYROSCOPE_URL:-}
     networks: [default, tailnet, updates]
+    volumes:
+      # External plugins, kept across updates.
+      - plugins-data:/var/lib/ark/plugins
     restart: unless-stopped
 
   # Not published either, and it must not be: it passes the proxy's X-Forwarded headers on to
@@ -168,6 +175,7 @@ networks:
 
 volumes:
   pgdata:
+  plugins-data:
   caddy-data:
   caddy-config:
   tailscale-state:

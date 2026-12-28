@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lein3000zzz/the-ark/internal/adapters/httpapi"
+	"github.com/lein3000zzz/the-ark/internal/adapters/pluginhost"
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/proxmox"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
@@ -27,6 +28,7 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/core/services/embeds"
 	"github.com/lein3000zzz/the-ark/internal/core/services/events"
 	"github.com/lein3000zzz/the-ark/internal/core/services/mail"
+	"github.com/lein3000zzz/the-ark/internal/core/services/plugins"
 	"github.com/lein3000zzz/the-ark/internal/core/services/search"
 	"github.com/lein3000zzz/the-ark/internal/core/services/system"
 	"github.com/lein3000zzz/the-ark/internal/core/services/telemetry"
@@ -140,6 +142,15 @@ func newAppWith(
 		Store: store, Releases: source, Updater: updater, Mailer: mailbox, Events: hub, Log: util.Logger, Installation: installation,
 	})
 
+	// Without a directory, so nothing runs.
+	host, err := pluginhost.New(t.Context(), pluginhost.Options{Log: util.Logger})
+	require.NoError(t, err)
+
+	external := plugins.New(plugins.Options{
+		Store: store, Host: host, Registry: registry, Events: hub, Log: util.Logger, Version: installation.Version,
+	})
+	t.Cleanup(external.Close)
+
 	router, err := httpapi.NewRouter(httpapi.Options{
 		System: health,
 		Auth:   authService,
@@ -155,6 +166,7 @@ func newAppWith(
 		Search:         search.New(store, registry),
 		Updates:        updateService,
 		Alerts:         alertService,
+		Plugins:        external,
 		Events:         hub,
 		Streams:        streams,
 		PublicURL:      publicURL,
@@ -609,13 +621,20 @@ func TestEverythingElseNeedsASession(t *testing.T) {
 		}
 	}
 
-	assert.Greater(t, protected, 78)
+	assert.Greater(t, protected, 86)
 
 	for path, method := range map[string]string{
 		"/plugins": "get", "/plugins/{id}": "get", "/connectors/{id}/view": "get",
 		"/connectors/{id}/actions/{action}": "post", "/connectors/{id}/queries/{query}": "post",
 	} {
 		assert.Contains(t, document.Paths["/api/v1"+path], method, "the plugins are looked at as well")
+	}
+
+	for _, name := range []string{
+		"get ", "post /scan", "post /install", "post /{id}/approve", "post /{id}/enable", "post /{id}/disable", "post /{id}/restart", "delete /{id}",
+	} {
+		method, path, _ := strings.Cut(name, " ")
+		assert.Contains(t, document.Paths["/api/v1/plugins/external"+path], method, "the external plugins are looked at as well")
 	}
 
 	for _, name := range []string{"get /status", "post /check", "post /apply", "patch /settings"} {

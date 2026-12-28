@@ -1089,6 +1089,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The plugins that did not come with The Ark
+         * @description Also those that do not run. Those that do are among the plugins of list-plugins as well.
+         */
+        get: operations["list-external-plugins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/external/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install a plugin from a bundle
+         * @description The body is a .tar.gz with an ark-plugin.json and the program that it names. A new plugin waits to be approved. One that is there already is replaced, and has to be approved again if it asks for more than before.
+         */
+        post: operations["install-external-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/external/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look for plugins in the directory for them
+         * @description What is new waits to be approved, and so does what asks for more than before.
+         */
+        post: operations["scan-external-plugins"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/external/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End a plugin and delete it
+         * @description Its connectors, widgets and embeds stay, and work again if it is installed once more.
+         */
+        delete: operations["uninstall-external-plugin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/external/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what a plugin may do
+         * @description It replaces what was approved before. If the plugin runs, it is started again.
+         */
+        post: operations["approve-external-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/external/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a plugin, and keep it from starting
+         * @description Answers 424 when the plugin does not start, with the reason.
+         */
+        post: operations["disable-external-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/external/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a plugin, now and with the server
+         * @description Answers 424 when the plugin does not start, with the reason.
+         */
+        post: operations["enable-external-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/external/{id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a plugin and start it again
+         * @description Answers 424 when the plugin does not start, with the reason.
+         */
+        post: operations["restart-external-plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins/{id}": {
         parameters: {
             query?: never;
@@ -2342,6 +2502,40 @@ export interface components {
              */
             type: string;
         };
+        ExternalPluginBody: {
+            /** @description Whether it may run where the system cannot lock it in */
+            allow_unsandboxed: boolean;
+            approved_permissions: ("network:outbound" | "network:private" | "secrets:read" | "actions:execute" | "embeds:public")[];
+            /** @enum {string} */
+            category: "connector" | "alert_channel" | "widget";
+            description: string;
+            /** @description Whether it is to run */
+            enabled: boolean;
+            id: string;
+            /** Format: date-time */
+            installed_at: string;
+            /** @description Why it does not run, or empty */
+            last_error: string;
+            /** Format: date-time */
+            last_started_at: string | null;
+            name: string;
+            requested_permissions: ("network:outbound" | "network:private" | "secrets:read" | "actions:execute" | "embeds:public")[];
+            /** @description Whether the system locks it in. False unless it runs */
+            sandboxed: boolean;
+            /** @description The digest that its program must have, in hex */
+            sha256: string;
+            /** @description Whether it comes with a signature. Whether that counts is looked at when it starts */
+            signed: boolean;
+            /** @enum {string} */
+            status: "pending_approval" | "stopped" | "running" | "crashed" | "checksum_mismatch" | "signature_invalid";
+            /** Format: date-time */
+            updated_at: string;
+            version: string;
+        };
+        ExternalPluginList: {
+            host: components["schemas"]["PluginHostBody"];
+            plugins: components["schemas"]["ExternalPluginBody"][];
+        };
         FieldOption: {
             label: string;
             value: string;
@@ -2433,12 +2627,15 @@ export interface components {
             "connector.changed": components["schemas"]["LiveChange"];
             "connector.snapshot": components["schemas"]["LiveSnapshot"];
             "embed.changed": components["schemas"]["LiveChange"];
+            /** @description An external plugin was installed or removed, or it started, stopped or was changed: ask for the plugins again */
+            "plugins.changed": components["schemas"]["LivePlugins"];
             /** @description Events were left out: load everything again */
             resync: components["schemas"]["LiveResync"];
             /** @description There is another release, or an update moved on: ask for the status of updates again */
             "update.changed": components["schemas"]["LiveUpdate"];
             "widget.changed": components["schemas"]["LiveChange"];
         };
+        LivePlugins: Record<string, never>;
         LiveProbe: {
             /** Format: uuid */
             bookmark_id: string;
@@ -2563,6 +2760,12 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        PluginApprovalRequest: {
+            /** @description Whether it may run where the system cannot lock it in */
+            allow_unsandboxed?: boolean;
+            /** @description Everything it may do. It can be turned on once that is all that it asks for */
+            permissions: ("network:outbound" | "network:private" | "secrets:read" | "actions:execute" | "embeds:public")[];
+        };
         PluginField: {
             /** @description What it is unless something else is entered */
             default?: unknown;
@@ -2577,6 +2780,19 @@ export interface components {
             secret: boolean;
             /** @enum {string} */
             type: "string" | "number" | "boolean" | "url" | "select" | "secret" | "textarea" | "json";
+        };
+        PluginHostBody: {
+            /**
+             * Format: int64
+             * @description How large a bundle can be
+             */
+            max_bundle_bytes: number;
+            /** @description Whether there is a directory for them. Without one there are none */
+            plugins_dir_configured: boolean;
+            /** @description Whether the system can lock them in */
+            sandbox_available: boolean;
+            /** @description Whether only those run that someone who is trusted has signed */
+            signature_required: boolean;
         };
         PluginList: {
             /** @description The kinds of embeds that need no plugin */
@@ -2617,6 +2833,11 @@ export interface components {
             order: number;
             slug: string;
         };
+        PluginProblemBody: {
+            /** @description The name of its directory */
+            id: string;
+            reason: string;
+        };
         PluginQueryReport: {
             /** @description The fields depend on the plugin */
             data: {
@@ -2629,6 +2850,13 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        PluginScanReport: {
+            /** @description The ids of those that are new */
+            added: string[];
+            problems: components["schemas"]["PluginProblemBody"][];
+            /** @description The ids of those that are not as they were */
+            updated: string[];
         };
         PowerReport: {
             /** @enum {string} */
@@ -7134,6 +7362,461 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-external-plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalPluginList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "install-external-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/gzip": string;
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalPluginBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "scan-external-plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginScanReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "uninstall-external-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "approve-external-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalPluginBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "disable-external-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalPluginBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "enable-external-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalPluginBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "restart-external-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalPluginBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
                 headers: {
                     [name: string]: unknown;
                 };

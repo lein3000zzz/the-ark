@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/lein3000zzz/the-ark/internal/adapters/pluginhost"
 	"github.com/lein3000zzz/the-ark/internal/buildinfo"
 )
 
@@ -26,6 +27,11 @@ Commands:
 var errUsage = errors.New("bad usage")
 
 func main() {
+	// An external plugin begins as this program, and turns into the plugin once it is locked in.
+	if pluginhost.IsLauncher() {
+		os.Exit(pluginhost.Launch())
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 

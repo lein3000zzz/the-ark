@@ -30,6 +30,9 @@ type source struct {
 	interval time.Duration
 	// watched says whether it is polled at all.
 	watched bool
+	// absent says that it is to be watched, but that its plugin does not run right now. What is known of it
+	// stays as it is until then.
+	absent bool
 	// down says whether it did not answer when it was last asked.
 	down bool
 	// heardAt is when there was last a snapshot, or zero if that is not known here.

@@ -56,6 +56,10 @@ up: ## Build the images from this checkout and run everything on :3000
 down: ## Stop everything (data stays)
 	$(APP_COMPOSE) --profile tailscale --profile updater down
 
+.PHONY: example-plugin
+example-plugin: ## Build the bundle of examples/plugins/http-json into dist
+	examples/plugins/http-json/build.sh
+
 ## Generate
 
 .PHONY: sqlc

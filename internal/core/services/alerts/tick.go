@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -186,7 +187,13 @@ func (s *Service) sources(ctx context.Context, store ports.Store) (map[uuid.UUID
 	found := make(map[uuid.UUID]source, len(connectors)+len(marks))
 
 	for _, connector := range connectors {
-		found[connector.ID] = connectorSource(s.registry, connector)
+		from := connectorSource(s.registry, connector)
+
+		if from.absent, err = s.awaited(ctx, store, connector); err != nil {
+			return nil, err
+		}
+
+		found[connector.ID] = from
 	}
 
 	for _, bookmark := range marks {
@@ -194,6 +201,25 @@ func (s *Service) sources(ctx context.Context, store ports.Store) (map[uuid.UUID
 	}
 
 	return found, nil
+}
+
+// awaited says whether a connector would be watched if its plugin ran, which it is meant to. One that
+// somebody has turned off is not waited for.
+func (s *Service) awaited(ctx context.Context, store ports.Store, connector domain.Connector) (bool, error) {
+	if _, ok := s.registry.Connector(connector.Kind); ok || !connector.Enabled {
+		return false, nil
+	}
+
+	plugin, err := store.InstalledPlugin(ctx, string(connector.Kind))
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("read plugin: %w", err)
+	}
+
+	return plugin.Enabled, nil
 }
 
 // tick is a pass that begins with the time instead of a snapshot.
@@ -221,6 +247,10 @@ func (t *tick) clean(ctx context.Context, states []domain.AlertState) ([]domain.
 
 		from, ok := t.sources[state.SourceID]
 		rule := t.rules[state.RuleID]
+
+		if ok && from.absent && rule.Enabled && from.about(rule) {
+			continue
+		}
 
 		if !ok || !from.watched || !rule.Enabled || !from.about(rule) {
 			dropped = append(dropped, state)

@@ -11,7 +11,8 @@ import { PluginView } from '~/components/plugins/plugin-view'
 import { NO_STORE } from '~/lib/cache'
 import { fetchConnectorPage } from '~/lib/connector-page'
 import { formOf } from '~/lib/plugin-registry'
-import { hasOwnPage, pagePath } from '~/lib/plugins'
+import { findPlugin, hasOwnPage, pagePath } from '~/lib/plugins'
+import { usePluginList } from '~/lib/plugins-context'
 
 import type { Route } from './+types/_app.plugins.$pluginId'
 
@@ -46,10 +47,13 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
 }
 
 /** The page of any plugin that this app has none of its own for. */
-export default function PluginPage({ loaderData }: Route.ComponentProps) {
-  const { plugin, missing, page } = loaderData
+export default function PluginPage({ loaderData, params }: Route.ComponentProps) {
+  const { page } = loaderData
+  const list = usePluginList()
+  // It may have been turned on or off since the page was opened.
+  const plugin = list ? findPlugin(list.plugins, params.pluginId) : loaderData.plugin
 
-  if (missing) {
+  if (list ? !plugin : loaderData.missing) {
     return <Orphans connectors={page.connectors ?? []} />
   }
 

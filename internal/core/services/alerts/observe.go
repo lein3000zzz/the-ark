@@ -166,7 +166,7 @@ func (s *Service) Observe(ctx context.Context, tx ports.Store, seen domain.Obser
 		return nil, fmt.Errorf("list alert states: %w", err)
 	}
 
-	signals := s.signalsOf(ctx, seen)
+	signals, complete := s.signalsOf(ctx, seen)
 
 	for _, rule := range rules {
 		mine := map[string]domain.AlertState{}
@@ -177,7 +177,7 @@ func (s *Service) Observe(ctx context.Context, tx ports.Store, seen domain.Obser
 			}
 		}
 
-		if err := s.look(ctx, p, rule, from, seen, signals, mine); err != nil {
+		if err := s.look(ctx, p, rule, from, seen, signals, complete, mine); err != nil {
 			return nil, err
 		}
 	}
@@ -189,10 +189,11 @@ func (s *Service) Observe(ctx context.Context, tx ports.Store, seen domain.Obser
 	return s.after(ctx, p, from), nil
 }
 
-// look looks at a snapshot with one rule. known has the states of the rule about this source.
+// look looks at a snapshot with one rule. known has the states of the rule about this source. Unless the
+// signals are complete, nothing follows from one that is not among them.
 func (s *Service) look(
 	ctx context.Context, p *pass, rule domain.AlertRule, from source, seen domain.Observation,
-	signals []domain.Signal, known map[string]domain.AlertState,
+	signals []domain.Signal, complete bool, known map[string]domain.AlertState,
 ) error {
 	recovered := false
 
@@ -212,7 +213,7 @@ func (s *Service) look(
 		recovered = recovered || over
 	}
 
-	if rule.SignalKey != "" {
+	if rule.SignalKey != "" && complete {
 		if err := s.missing(ctx, p, rule, from, seen.Snapshot.Status, known); err != nil {
 			return err
 		}
@@ -520,13 +521,14 @@ func sameThing(a, b domain.AlertState) bool {
 }
 
 // signalsOf lists what there is to look at in a snapshot: what every source has, and what its plugin
-// finds. The first of two with the same key and entity counts.
-func (s *Service) signalsOf(ctx context.Context, seen domain.Observation) []domain.Signal {
+// finds. The first of two with the same key and entity counts. They are not complete if the plugin could not
+// say what it finds.
+func (s *Service) signalsOf(ctx context.Context, seen domain.Observation) (signals []domain.Signal, complete bool) {
 	if seen.Connector == nil {
-		return bookmarks.SignalsOf(seen.Snapshot)
+		return bookmarks.SignalsOf(seen.Snapshot), true
 	}
 
-	signals := []domain.Signal{{
+	signals = []domain.Signal{{
 		Key: domain.SignalUp, Label: "Connector is up", Kind: domain.SignalState,
 		Value: domain.SignalOf(seen.Snapshot.Status != domain.StatusError),
 	}}
@@ -557,7 +559,7 @@ func (s *Service) signalsOf(ctx context.Context, seen domain.Observation) []doma
 		}
 	}
 
-	return signals
+	return signals, err == nil
 }
 
 // Forget drops what is known of a source that is being deleted, and the rules that are about it alone.

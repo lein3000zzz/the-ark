@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ const (
 	defaultGitHubAPIURL   = "https://api.github.com"
 	defaultUpdaterURL     = "http://updater:8080"
 	defaultCheckInterval  = "6h"
+	defaultPluginMemory   = "256"
 
 	minSecretKeyLength = 32
 	// MinUpdaterTokenLength is the same for the updater, which does not start with less.
@@ -34,6 +36,10 @@ const (
 	// GitHub answers 60 requests an hour without a token, to everyone at the same address.
 	minCheckInterval = 10 * time.Minute
 	maxCheckInterval = 30 * 24 * time.Hour
+
+	// Less than this is not enough for a plugin that does nothing.
+	minPluginMemory = 64
+	maxPluginMemory = 64 * 1024
 )
 
 // Secret is a value that must not end up in a log or a response. Printing or encoding it
@@ -88,6 +94,14 @@ type Config struct {
 
 	// ConnectorProxy is what the connectors go through to the systems they read from, or nil.
 	ConnectorProxy *url.URL
+
+	// PluginsDir is where plugins are that did not come with The Ark. Without it there are none.
+	PluginsDir string
+	// PluginTrustedKeys are public keys of minisign. If there are any, only plugins that were signed with
+	// one of them run.
+	PluginTrustedKeys []string
+	// PluginMemoryMB is how much memory each of them can use.
+	PluginMemoryMB int
 
 	// AlertGroupWindow is how long an alert waits for others that belong into the same message, or 0 for
 	// the usual time. No variable sets it: it is for tests, which cannot wait that long.
@@ -171,6 +185,15 @@ func Load(getenv func(string) string) (Config, error) {
 
 	cfg.ConnectorProxy, err = parseConnectorProxy(get("ARK_CONNECTOR_PROXY", ""))
 	check("ARK_CONNECTOR_PROXY", err)
+
+	cfg.PluginsDir = get("ARK_PLUGINS_DIR", "")
+	check("ARK_PLUGINS_DIR", validatePluginsDir(cfg.PluginsDir))
+
+	cfg.PluginTrustedKeys, err = parseTrustedKeys(get("ARK_PLUGIN_TRUSTED_KEYS", ""))
+	check("ARK_PLUGIN_TRUSTED_KEYS", err)
+
+	cfg.PluginMemoryMB, err = parsePluginMemory(get("ARK_PLUGIN_MEMORY_MB", defaultPluginMemory))
+	check("ARK_PLUGIN_MEMORY_MB", err)
 
 	cfg.UpdateCheckInterval, err = parseCheckInterval(get("ARK_UPDATE_CHECK_INTERVAL", defaultCheckInterval))
 	check("ARK_UPDATE_CHECK_INTERVAL", err)
@@ -322,6 +345,39 @@ func parseConnectorProxy(raw string) (*url.URL, error) {
 	}
 
 	return parseHTTPURL(raw)
+}
+
+func validatePluginsDir(dir string) error {
+	if dir != "" && (!filepath.IsAbs(dir) || filepath.Clean(dir) == string(filepath.Separator)) {
+		return errors.New("must be the whole path of a directory, such as /var/lib/ark/plugins")
+	}
+
+	return nil
+}
+
+// trustedKey is what a public key of minisign looks like: the two letters that name the algorithm, and 40
+// bytes.
+var trustedKey = regexp.MustCompile(`^RW[A-Za-z0-9+/]{54}$`)
+
+func parseTrustedKeys(raw string) ([]string, error) {
+	keys := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' })
+
+	for _, key := range keys {
+		if !trustedKey.MatchString(key) {
+			return nil, fmt.Errorf("%q is not a public key of minisign, which is the line in minisign.pub that begins with RW", key)
+		}
+	}
+
+	return keys, nil
+}
+
+func parsePluginMemory(raw string) (int, error) {
+	memory, err := strconv.Atoi(raw)
+	if err != nil || memory < minPluginMemory || memory > maxPluginMemory {
+		return 0, fmt.Errorf("must be a number of megabytes from %d to %d", minPluginMemory, maxPluginMemory)
+	}
+
+	return memory, nil
 }
 
 func parseHTTPURL(raw string) (*url.URL, error) {

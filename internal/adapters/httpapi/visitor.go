@@ -113,6 +113,7 @@ func (h *handlers) fail(ctx context.Context, err error) huma.StatusError {
 	var (
 		invalid *domain.InvalidError
 		off     *domain.ActionOffError
+		start   *domain.PluginStartError
 	)
 
 	switch {
@@ -120,6 +121,8 @@ func (h *handlers) fail(ctx context.Context, err error) huma.StatusError {
 		return huma.Error422UnprocessableEntity(sentence(invalid.Reason))
 	case errors.As(err, &off):
 		return huma.Error403Forbidden(sentence(off.Reason))
+	case errors.As(err, &start):
+		return huma.NewError(http.StatusFailedDependency, sentence(start.Reason))
 	case errors.Is(err, domain.ErrWrongPassword):
 		return huma.Error422UnprocessableEntity(sentence(domain.ErrWrongPassword.Error()))
 	case errors.Is(err, domain.ErrBadCredentials):

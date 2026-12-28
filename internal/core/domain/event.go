@@ -22,6 +22,9 @@ const (
 	// EventAlertChanged means that something fired, is over or was muted, or that a rule or a channel
 	// changed.
 	EventAlertChanged EventKind = "alert.changed"
+	// EventPluginsChanged means that an external plugin was installed or removed, or that it started,
+	// stopped or was changed: there may be others now.
+	EventPluginsChanged EventKind = "plugins.changed"
 	// EventResync means that events were left out, so whoever listens has to load again what
 	// they show.
 	EventResync EventKind = "resync"

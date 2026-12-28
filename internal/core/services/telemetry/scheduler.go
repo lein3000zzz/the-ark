@@ -169,7 +169,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 			return
 		case event := <-changes:
 			switch event.Kind {
-			case domain.EventBookmarkChanged, domain.EventConnectorChanged, domain.EventResync:
+			case domain.EventBookmarkChanged, domain.EventConnectorChanged, domain.EventPluginsChanged, domain.EventResync:
 				s.load(ctx, current)
 			case domain.EventBookmarkProbe, domain.EventConnectorSnapshot, domain.EventWidgetChanged,
 				domain.EventEmbedChanged, domain.EventUpdateChanged, domain.EventAlertChanged:

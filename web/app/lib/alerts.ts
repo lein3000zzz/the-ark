@@ -233,6 +233,9 @@ export function staleAlertsParts(event: LiveEvent): AlertsPart[] {
       return ['bookmarks', 'signals', 'rules']
     case 'connector.changed':
       return ['connectors', 'signals', 'rules']
+    // There may be other channels to choose from, and other things to look at.
+    case 'plugins.changed':
+      return ['channels', 'signals']
     default:
       return []
   }

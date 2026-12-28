@@ -52,6 +52,13 @@ const (
 	AuditAlertMuted          = "alert.muted"
 	AuditAlertUnmuted        = "alert.unmuted"
 	AuditAlertSettings       = "settings.alerts.updated"
+	AuditPluginsScanned      = "plugins.scanned"
+	AuditPluginInstalled     = "plugins.installed"
+	AuditPluginApproved      = "plugins.approved"
+	AuditPluginEnabled       = "plugins.enabled"
+	AuditPluginDisabled      = "plugins.disabled"
+	AuditPluginRestarted     = "plugins.restarted"
+	AuditPluginUninstalled   = "plugins.uninstalled"
 )
 
 // What an entry can be about.
@@ -68,6 +75,7 @@ const (
 	TargetAlertChannel  = "alert_channel"
 	TargetAlertRule     = "alert_rule"
 	TargetAlertIncident = "alert_incident"
+	TargetPlugin        = "plugin"
 )
 
 // How many entries one page of the audit log has.

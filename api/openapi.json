@@ -2530,6 +2530,146 @@
         },
         "type": "object"
       },
+      "ExternalPluginBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_unsandboxed": {
+            "description": "Whether it may run where the system cannot lock it in",
+            "type": "boolean"
+          },
+          "approved_permissions": {
+            "items": {
+              "enum": [
+                "network:outbound",
+                "network:private",
+                "secrets:read",
+                "actions:execute",
+                "embeds:public"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "enum": [
+              "connector",
+              "alert_channel",
+              "widget"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Whether it is to run",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_error": {
+            "description": "Why it does not run, or empty",
+            "type": "string"
+          },
+          "last_started_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "requested_permissions": {
+            "items": {
+              "enum": [
+                "network:outbound",
+                "network:private",
+                "secrets:read",
+                "actions:execute",
+                "embeds:public"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sandboxed": {
+            "description": "Whether the system locks it in. False unless it runs",
+            "type": "boolean"
+          },
+          "sha256": {
+            "description": "The digest that its program must have, in hex",
+            "type": "string"
+          },
+          "signed": {
+            "description": "Whether it comes with a signature. Whether that counts is looked at when it starts",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "pending_approval",
+              "stopped",
+              "running",
+              "crashed",
+              "checksum_mismatch",
+              "signature_invalid"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "category",
+          "sha256",
+          "signed",
+          "requested_permissions",
+          "approved_permissions",
+          "enabled",
+          "status",
+          "last_error",
+          "allow_unsandboxed",
+          "sandboxed",
+          "last_started_at",
+          "installed_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ExternalPluginList": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "$ref": "#/components/schemas/PluginHostBody"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPluginBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "host",
+          "plugins"
+        ],
+        "type": "object"
+      },
       "FieldOption": {
         "additionalProperties": false,
         "properties": {
@@ -2845,6 +2985,10 @@
           "embed.changed": {
             "$ref": "#/components/schemas/LiveChange"
           },
+          "plugins.changed": {
+            "$ref": "#/components/schemas/LivePlugins",
+            "description": "An external plugin was installed or removed, or it started, stopped or was changed: ask for the plugins again"
+          },
           "resync": {
             "$ref": "#/components/schemas/LiveResync",
             "description": "Events were left out: load everything again"
@@ -2866,8 +3010,13 @@
           "embed.changed",
           "update.changed",
           "alert.changed",
+          "plugins.changed",
           "resync"
         ],
+        "type": "object"
+      },
+      "LivePlugins": {
+        "additionalProperties": false,
         "type": "object"
       },
       "LiveProbe": {
@@ -3235,6 +3384,34 @@
         },
         "type": "object"
       },
+      "PluginApprovalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_unsandboxed": {
+            "description": "Whether it may run where the system cannot lock it in",
+            "type": "boolean"
+          },
+          "permissions": {
+            "description": "Everything it may do. It can be turned on once that is all that it asks for",
+            "items": {
+              "enum": [
+                "network:outbound",
+                "network:private",
+                "secrets:read",
+                "actions:execute",
+                "embeds:public"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "permissions"
+        ],
+        "type": "object"
+      },
       "PluginField": {
         "additionalProperties": false,
         "properties": {
@@ -3288,6 +3465,35 @@
           "type",
           "required",
           "secret"
+        ],
+        "type": "object"
+      },
+      "PluginHostBody": {
+        "additionalProperties": false,
+        "properties": {
+          "max_bundle_bytes": {
+            "description": "How large a bundle can be",
+            "format": "int64",
+            "type": "integer"
+          },
+          "plugins_dir_configured": {
+            "description": "Whether there is a directory for them. Without one there are none",
+            "type": "boolean"
+          },
+          "sandbox_available": {
+            "description": "Whether the system can lock them in",
+            "type": "boolean"
+          },
+          "signature_required": {
+            "description": "Whether only those run that someone who is trusted has signed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plugins_dir_configured",
+          "sandbox_available",
+          "signature_required",
+          "max_bundle_bytes"
         ],
         "type": "object"
       },
@@ -3458,6 +3664,23 @@
         ],
         "type": "object"
       },
+      "PluginProblemBody": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The name of its directory",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
       "PluginQueryReport": {
         "additionalProperties": false,
         "properties": {
@@ -3485,6 +3708,37 @@
             "type": "object"
           }
         },
+        "type": "object"
+      },
+      "PluginScanReport": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "The ids of those that are new",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PluginProblemBody"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "description": "The ids of those that are not as they were",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "updated",
+          "problems"
+        ],
         "type": "object"
       },
       "PowerReport": {
@@ -10413,6 +10667,602 @@
           }
         ],
         "summary": "The plugins, and what they bring",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external": {
+      "get": {
+        "description": "Also those that do not run. Those that do are among the plugins of list-plugins as well.",
+        "operationId": "list-external-plugins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The plugins that did not come with The Ark",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external/install": {
+      "post": {
+        "description": "The body is a .tar.gz with an ark-plugin.json and the program that it names. A new plugin waits to be approved. One that is there already is replaced, and has to be approved again if it asks for more than before.",
+        "operationId": "install-external-plugin",
+        "requestBody": {
+          "content": {
+            "application/gzip": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Install a plugin from a bundle",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external/scan": {
+      "post": {
+        "description": "What is new waits to be approved, and so does what asks for more than before.",
+        "operationId": "scan-external-plugins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginScanReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Look for plugins in the directory for them",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external/{id}": {
+      "delete": {
+        "description": "Its connectors, widgets and embeds stay, and work again if it is installed once more.",
+        "operationId": "uninstall-external-plugin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End a plugin and delete it",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external/{id}/approve": {
+      "post": {
+        "description": "It replaces what was approved before. If the plugin runs, it is started again.",
+        "operationId": "approve-external-plugin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Say what a plugin may do",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external/{id}/disable": {
+      "post": {
+        "description": "Answers 424 when the plugin does not start, with the reason.",
+        "operationId": "disable-external-plugin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "424": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Failed Dependency"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End a plugin, and keep it from starting",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external/{id}/enable": {
+      "post": {
+        "description": "Answers 424 when the plugin does not start, with the reason.",
+        "operationId": "enable-external-plugin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "424": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Failed Dependency"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start a plugin, now and with the server",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/external/{id}/restart": {
+      "post": {
+        "description": "Answers 424 when the plugin does not start, with the reason.",
+        "operationId": "restart-external-plugin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPluginBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "424": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Failed Dependency"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End a plugin and start it again",
         "tags": [
           "Plugins"
         ]

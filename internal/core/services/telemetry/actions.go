@@ -209,7 +209,9 @@ func (s *Connectors) execute(ctx context.Context, attempt *attempt) error {
 		if err := ports.Guarded(attempt.plugin, func() {
 			allowed = attempt.executor.ActionAllowed(attempt.spec.Name, attempt.connector.Config)
 		}); err != nil {
-			allowed = false
+			s.log.Error(ctx, "cannot tell whether an action is allowed", "plugin", attempt.plugin, "error", err.Error())
+
+			return fmt.Errorf("%w: the plugin did not say whether this is allowed", domain.ErrConnectorFailed)
 		}
 
 		switch {

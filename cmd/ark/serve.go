@@ -15,6 +15,7 @@ import (
 
 	"github.com/lein3000zzz/the-ark/internal/adapters/github"
 	"github.com/lein3000zzz/the-ark/internal/adapters/httpapi"
+	"github.com/lein3000zzz/the-ark/internal/adapters/pluginhost"
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/alerts/email"
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/alerts/telegram"
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/alerts/webhook"
@@ -35,6 +36,7 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/core/services/embeds"
 	"github.com/lein3000zzz/the-ark/internal/core/services/events"
 	"github.com/lein3000zzz/the-ark/internal/core/services/mail"
+	"github.com/lein3000zzz/the-ark/internal/core/services/plugins"
 	"github.com/lein3000zzz/the-ark/internal/core/services/search"
 	"github.com/lein3000zzz/the-ark/internal/core/services/system"
 	"github.com/lein3000zzz/the-ark/internal/core/services/telemetry"
@@ -51,8 +53,9 @@ const (
 	writeTimeout      = 30 * time.Second
 	idleTimeout       = 2 * time.Minute
 
-	// Together under the 10 seconds Docker waits before it kills a container.
-	drainTimeout = 6 * time.Second
+	// Together under the 10 seconds Docker waits before it kills a container, with another second for the
+	// plugins to end.
+	drainTimeout = 5 * time.Second
 	flushTimeout = 3 * time.Second
 )
 
@@ -109,8 +112,9 @@ type application struct {
 	connectors *telemetry.Connectors
 	updates    *updates.Service
 	alerts     *alerts.Service
-	// plugins may get more of them while everything runs.
-	plugins *ports.PluginRegistry
+	// plugins may get more of them while everything runs, which external does.
+	plugins  *ports.PluginRegistry
+	external *plugins.Service
 }
 
 // database is where the services keep everything.
@@ -119,9 +123,9 @@ type database struct {
 	pinger ports.DBPinger
 }
 
-// poll starts the scheduler, the looking for updates, and what sends alerts. The function it returns stops them and
-// every other poll in the background, and waits for those in progress, as they still need the
-// database.
+// poll starts the scheduler, the looking for updates, what sends alerts, and the external plugins. The
+// function it returns stops them and every other poll in the background, and waits for those in progress,
+// as they still need the database.
 func (a *application) poll(ctx context.Context) func() {
 	var group sync.WaitGroup
 
@@ -130,12 +134,15 @@ func (a *application) poll(ctx context.Context) func() {
 	group.Go(func() { a.scheduler.Run(ctx) })
 	group.Go(func() { a.updates.Run(ctx) })
 	group.Go(func() { a.alerts.Run(ctx) })
+	group.Go(func() { a.external.Run(ctx) })
 
 	return func() {
 		cancel()
 		a.connectors.Close()
 		a.alerts.Close()
 		group.Wait()
+		// Last, as what was still being read may have been read through them.
+		a.external.Close()
 	}
 }
 
@@ -170,7 +177,17 @@ func newApplication(
 		return nil, err
 	}
 
+	host, err := pluginhost.New(ctx, pluginhost.Options{
+		Dir: cfg.PluginsDir, TrustedKeys: cfg.PluginTrustedKeys, MemoryMB: cfg.PluginMemoryMB, Proxy: cfg.ConnectorProxy, Log: stack.Logger,
+	})
+	if err != nil {
+		return nil, err
+	}
+
 	hub, streams := events.New(), httpapi.NewEventStreams()
+	external := plugins.New(plugins.Options{
+		Store: store, Host: host, Registry: registry, Events: hub, Log: stack.Logger, Version: build.Version,
+	})
 	alertService := alerts.New(alerts.Options{
 		Store: store, Vault: secrets, Registry: registry, Events: hub, DB: db.pinger, Log: stack.Logger, PublicURL: cfg.PublicURL,
 		GroupWindow: cfg.AlertGroupWindow,
@@ -249,6 +266,7 @@ func newApplication(
 		Search:         search.New(store, registry),
 		Updates:        updateService,
 		Alerts:         alertService,
+		Plugins:        external,
 		Events:         hub,
 		Streams:        streams,
 		PublicURL:      cfg.PublicURL,
@@ -262,7 +280,7 @@ func newApplication(
 
 	return &application{
 		api: api, streams: streams, scheduler: scheduler, connectors: connectors, updates: updateService,
-		alerts: alertService, plugins: registry,
+		alerts: alertService, plugins: registry, external: external,
 	}, nil
 }
 
@@ -321,6 +339,8 @@ func serveHTTP(ctx context.Context, listener net.Listener, app *application, sta
 
 	// A stream never ends by itself, and a shutdown would wait for it.
 	server.RegisterOnShutdown(app.streams.Close)
+	// Nor does it have to wait for a plugin that takes its time to start.
+	server.RegisterOnShutdown(app.external.Closing)
 
 	failed := make(chan error, 1)
 

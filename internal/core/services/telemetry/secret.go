@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"net/url"
@@ -129,12 +130,32 @@ func HideSecret(text string, secret json.RawMessage) string {
 			continue
 		}
 
-		for _, form := range []string{value, url.QueryEscape(value), url.PathEscape(value)} {
+		for _, form := range append(quoted(value), value, url.QueryEscape(value), url.PathEscape(value)) {
 			text = strings.ReplaceAll(text, form, hidden)
 		}
 	}
 
 	return text
+}
+
+// quoted returns what a text is within JSON, with and without what HTML could take for its own. Whoever is
+// given a secret gets it like that.
+func quoted(text string) []string {
+	var forms []string
+
+	for _, escape := range []bool{true, false} {
+		var out bytes.Buffer
+
+		encoder := json.NewEncoder(&out)
+		encoder.SetEscapeHTML(escape)
+
+		if err := encoder.Encode(text); err == nil {
+			// Without the quotes around it.
+			forms = append(forms, strings.TrimSuffix(strings.TrimPrefix(out.String(), `"`), "\"\n"))
+		}
+	}
+
+	return forms
 }
 
 func texts(value any) []string {
