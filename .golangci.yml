@@ -1,0 +1,66 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - depguard
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - paralleltest
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - testifylint
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - whitespace
+  settings:
+    depguard:
+      rules:
+        # The core knows nothing of how it is reached or where its data lives.
+        core:
+          files:
+            - "**/internal/core/**/*.go"
+          deny:
+            - pkg: github.com/lein3000zzz/the-ark/internal/adapters
+              desc: the core must not depend on an adapter; add a port
+            - pkg: github.com/danielgtaylor/huma
+              desc: HTTP belongs in internal/adapters/httpapi
+            - pkg: github.com/jackc/pgx
+              desc: storage belongs in internal/adapters/postgres
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    paralleltest:
+      ignore-missing: true
+  exclusions:
+    generated: strict
+    rules:
+      # Made-up passwords, there to check that none is printed.
+      - path: _test\.go$
+        text: G101
+    presets:
+      - std-error-handling
+      - common-false-positives
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/lein3000zzz/the-ark

@@ -1,0 +1,90 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+
+import type { ConnectorBody, SnapshotBody } from '~/api/client'
+import { StateChip } from '~/components/state-chip'
+import { connectorPath, type ConnectorKind } from '~/lib/connector-page'
+import type { Summaries } from '~/lib/overview'
+
+export interface OverviewWidgetProps {
+  connectors: ConnectorBody[] | null
+  summaries: Summaries | null
+}
+
+interface ConnectorOverviewProps extends OverviewWidgetProps {
+  kind: ConnectorKind
+  /** The name of the system. */
+  system: string
+  /** What to show of a snapshot, or null if there is nothing in it. */
+  children: (snapshot: SnapshotBody) => ReactNode
+}
+
+/** Each connector of a kind in short, with a link to all of it. */
+export function ConnectorOverview({
+  connectors,
+  summaries,
+  kind,
+  system,
+  children,
+}: ConnectorOverviewProps) {
+  if (!connectors) {
+    return <p className="text-sm text-muted-foreground">The connectors could not be loaded.</p>
+  }
+
+  const own = connectors.filter((connector) => connector.kind === kind)
+
+  if (own.length === 0) {
+    return (
+      <div className="grid justify-items-start gap-3 text-sm text-muted-foreground">
+        <p>{system} is not connected yet.</p>
+        <Link to={`/${kind}`} className="lein-button lein-button-small">
+          Connect {system}
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <ul className="divide-y divide-border">
+      {own.map((connector) => {
+        const snapshot = connector.enabled ? summaries?.[connector.id] : undefined
+
+        return (
+          <li key={connector.id} className="grid gap-3 py-4 first:pt-0 last:pb-0">
+            <div className="flex items-center justify-between gap-3">
+              <Link
+                to={connectorPath(kind, connector.id)}
+                className="min-w-0 truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-neon"
+              >
+                {connector.name}
+              </Link>
+              {connector.enabled ? (
+                <StateChip status={connector.last_status} />
+              ) : (
+                <span className="lein-chip">Paused</span>
+              )}
+            </div>
+            {connector.enabled && connector.last_error && (
+              <p className="text-xs break-words text-destructive">{connector.last_error}</p>
+            )}
+            {snapshot && children(snapshot)}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** A few numbers side by side. */
+export function Counts({ counts }: { counts: { label: string; value: ReactNode }[] }) {
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      {counts.map(({ label, value }) => (
+        <div key={label}>
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}

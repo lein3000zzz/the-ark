@@ -1,0 +1,12 @@
+{{template "head" .}}<p style="margin:0 0 4px;font-size:20px;font-weight:600">{{.Title}}</p>
+<p style="margin:0 0 20px">{{.Explanation}}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px;font-size:14px">
+<tr><td style="padding:2px 16px 2px 0;color:#6b6b6b">Asked for</td><td>{{.Version}}</td></tr>
+<tr><td style="padding:2px 16px 2px 0;color:#6b6b6b">Before</td><td>{{.Previous}}</td></tr>
+<tr><td style="padding:2px 16px 2px 0;color:#6b6b6b">Running now</td><td>{{.Running}}</td></tr>
+<tr><td style="padding:2px 16px 2px 0;color:#6b6b6b">Started</td><td>{{.Started}}</td></tr>
+<tr><td style="padding:2px 16px 2px 0;color:#6b6b6b">Finished</td><td>{{.Finished}}</td></tr>
+</table>
+{{if .Message}}<p style="margin:0 0 20px;padding:10px 12px;border:1px solid #d4d4d4;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-word">{{.Message}}</p>
+{{end}}<p style="margin:0"><a href="{{.SettingsURL}}" style="color:inherit">See the details</a></p>
+{{template "foot" .}}

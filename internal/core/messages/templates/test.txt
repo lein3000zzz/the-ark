@@ -1,0 +1,3 @@
+The mail settings of The Ark work.
+
+This message was sent from {{.PublicURL}} to test them. There is nothing to do.
