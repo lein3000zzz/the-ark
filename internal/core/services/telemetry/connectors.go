@@ -709,8 +709,15 @@ func call[T any](
 		}
 	}()
 
-	if !connector.HasSecret() && plugin.ValidateSecret(noSecret) != nil {
-		return result, fmt.Errorf("%w: %s", domain.ErrConnectorFailed, secretMissing)
+	if !connector.HasSecret() {
+		var needed *domain.InvalidError
+
+		// Any other error says nothing about the credentials.
+		if err := plugin.ValidateSecret(noSecret); errors.As(err, &needed) {
+			return result, fmt.Errorf("%w: %s", domain.ErrConnectorFailed, secretMissing)
+		} else if err != nil {
+			return result, fmt.Errorf("%w: %s", domain.ErrConnectorFailed, domain.CleanReason(err.Error()))
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, connectorTimeout)

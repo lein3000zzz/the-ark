@@ -17,6 +17,7 @@ const NAMES: Record<keyof LiveEvents, true> = {
   'embed.changed': true,
   'update.changed': true,
   'alert.changed': true,
+  'plugins.changed': true,
   resync: true,
 }
 

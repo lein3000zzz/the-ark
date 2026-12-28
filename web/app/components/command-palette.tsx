@@ -211,6 +211,7 @@ function useCommands(signOut: () => Promise<void>) {
     ...navEntries(plugins).map(({ path, title, summary }) => page(path, title, 'Page', summary)),
     page('/settings', 'Settings', 'Page', 'go to security password sessions devices'),
     page('/settings?tab=mail', 'Mail settings', 'Page', 'smtp codes'),
+    page('/settings?tab=plugins', 'Plugins', 'Page', 'settings external install extensions'),
     page('/settings?tab=updates', 'Updates', 'Page', 'settings version release upgrade'),
     page('/settings?tab=audit', 'Audit log', 'Page', 'settings history'),
     page('/settings?tab=backup', 'Backup', 'Page', 'settings export import yaml'),

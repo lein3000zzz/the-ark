@@ -58,12 +58,39 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, prefixes("172.16.0.0/12", "127.0.0.1/32", "::1/128"), cfg.TrustedProxies)
 	assert.Empty(t, cfg.TunnelProxies)
 	assert.Nil(t, cfg.ConnectorProxy)
+	assert.Empty(t, cfg.PluginsDir)
+	assert.Empty(t, cfg.PluginTrustedKeys)
+	assert.Equal(t, 256, cfg.PluginMemoryMB)
 	assert.Equal(t, 6*time.Hour, cfg.UpdateCheckInterval)
 	assert.Equal(t, "lein3000zzz/the-ark", cfg.GitHubRepo)
 	assert.Empty(t, cfg.GitHubToken)
 	assert.Equal(t, "https://api.github.com", cfg.GitHubAPIURL)
 	assert.Equal(t, "http://updater:8080", cfg.UpdaterURL)
 	assert.Empty(t, cfg.UpdaterToken)
+}
+
+func TestLoadPlugins(t *testing.T) {
+	t.Parallel()
+
+	const key = "RWS24+yEGQvy7Amr75g/JC9m1VjKoKJufgAyq694YzpjuVSXFsN3HTzq"
+
+	cfg, err := config.Load(env(map[string]string{
+		"ARK_PLUGINS_DIR": "/var/lib/ark/plugins", "ARK_PLUGIN_TRUSTED_KEYS": key + ", " + key, "ARK_PLUGIN_MEMORY_MB": "512",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "/var/lib/ark/plugins", cfg.PluginsDir)
+	assert.Equal(t, []string{key, key}, cfg.PluginTrustedKeys)
+	assert.Equal(t, 512, cfg.PluginMemoryMB)
+
+	for name, values := range map[string][]string{
+		"ARK_PLUGINS_DIR": {"plugins", "/", "../plugins"}, "ARK_PLUGIN_TRUSTED_KEYS": {"x", key + "," + key[1:]},
+		"ARK_PLUGIN_MEMORY_MB": {"0", "63", "-1", "lots", "1000000"},
+	} {
+		for _, value := range values {
+			_, err := config.Load(env(map[string]string{name: value}))
+			require.ErrorContains(t, err, name, value)
+		}
+	}
 }
 
 func TestLoadUpdates(t *testing.T) {

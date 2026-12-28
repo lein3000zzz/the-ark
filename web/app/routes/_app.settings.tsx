@@ -5,11 +5,13 @@ import { createServerClient } from '~/api/client'
 import { AuditTab } from '~/components/settings/audit'
 import { BackupTab } from '~/components/settings/backup'
 import { MailTab } from '~/components/settings/mail'
+import { PluginsTab } from '~/components/settings/plugins'
 import { SecurityTab } from '~/components/settings/security'
 import { UpdatesTab } from '~/components/settings/updates'
 import { Tabs } from '~/components/tabs'
 import { AUDIT_PAGE } from '~/lib/audit'
 import { NO_STORE } from '~/lib/cache'
+import { fetchExternalPlugins } from '~/lib/external-plugins'
 
 import type { Route } from './+types/_app.settings'
 import type { loader as appLoader } from './_app'
@@ -21,12 +23,13 @@ export const headers: Route.HeadersFunction = () => NO_STORE
 /** Whether the visitor may see this is up to the layout. Without a session, all of it is null. */
 export async function loader({ request }: Route.LoaderArgs) {
   const client = createServerClient(request)
-  const [sessions, devices, mail, audit, updates] = await Promise.all([
+  const [sessions, devices, mail, audit, updates, external] = await Promise.all([
     attempt(client.GET('/api/v1/auth/sessions')),
     attempt(client.GET('/api/v1/auth/devices')),
     attempt(client.GET('/api/v1/settings/mail')),
     attempt(client.GET('/api/v1/audit', { params: { query: { limit: AUDIT_PAGE } } })),
     attempt(client.GET('/api/v1/updates/status')),
+    fetchExternalPlugins(client),
   ])
 
   return {
@@ -35,12 +38,14 @@ export async function loader({ request }: Route.LoaderArgs) {
     mail: mail.ok ? mail.data : null,
     audit: audit.ok ? audit.data : null,
     updates: updates.ok ? updates.data : null,
+    external,
   }
 }
 
 const TABS = [
   { id: 'security', title: 'Security' },
   { id: 'mail', title: 'Mail' },
+  { id: 'plugins', title: 'Plugins' },
   { id: 'updates', title: 'Updates' },
   { id: 'audit', title: 'Audit log' },
   { id: 'backup', title: 'Backup' },
@@ -77,7 +82,8 @@ export default function SettingsPage({ loaderData }: Route.ComponentProps) {
       <header>
         <h1 className="text-2xl font-medium">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          How you sign in, how The Ark sends mail, which version runs, and what has happened.
+          How you sign in, how The Ark sends mail, which plugins and which version run, and what has
+          happened.
         </p>
       </header>
       <Tabs label="Settings" tabs={[...TABS]} selected={selected} onSelect={select}>
@@ -90,6 +96,7 @@ export default function SettingsPage({ loaderData }: Route.ComponentProps) {
           />
         )}
         {selected === 'mail' && <MailTab mail={loaderData.mail} email={me.user.email} />}
+        {selected === 'plugins' && <PluginsTab external={loaderData.external} />}
         {selected === 'updates' && (
           <UpdatesTab updates={loaderData.updates} mailConfigured={app.mailConfigured} />
         )}

@@ -7,6 +7,7 @@ Self-hosted homelab dashboard and embeddable telemetry hub written in Go and Typ
 - Command palette (`Cmd+K` / `Ctrl+K`), and service bookmarks with HTTP/TCP health probes, as cards or as a status board with 24-hour uptime and days left on TLS certificates
 - Alerts to Telegram, email and signed webhooks, with a starter pack, hold times, grouping, quiet hours, mutes and a 7-day preview
 - Connectors for Proxmox VE (including guarded VM/LXC power actions), Tailscale, Grafana, and CLIProxyAPI (including guarded management actions)
+- External plugins as sandboxed gRPC processes, with a Go SDK, checksums, optional signatures and permissions that an admin approves
 - Tokenized `/embed/<token>` iframes and `/badge/<token>.svg` shields with default field redaction and `frame-ancestors` CSP
 - Password auth with 6-digit email 2FA over SMTP (tested with Stalwart), trusted devices, optional Tailscale fast-path, recovery codes, and audit logs
 - Periodic GitHub release checks with manual UI updates and automatic rollback via a Docker Compose updater sidecar
@@ -90,6 +91,21 @@ Add and test connectors from their respective pages. Each kind of connector is a
 - Tailscale: create an OAuth client with `devices:core:read` (recommended, non-expiring) or a 90-day API key.
 - Grafana: create a `Viewer` service account token. Supports firing/pending alerts, dashboard search in `Cmd+K`, and up to 12 Prometheus/Loki metric query cards rendered with `uPlot`.
 - CLIProxyAPI: enable `remote-management` in [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)'s `config.yaml` and enter the base URL (without `/v1`) and management secret key. The page shows quotas and balances, models, accounts, plugins, runtime settings and redacted logs. To enable, disable, verify or reset accounts, renew tokens and change runtime settings, opt in with "Allow management actions" on the connector. Every action is logged to the audit log.
+
+## Plugins
+
+A plugin that does not come with The Ark is a program of its own, which the API starts and talks to over gRPC ([go-plugin](https://github.com/hashicorp/go-plugin)). Its connectors, pages, widgets, embeds, alert signals and channels work like those of the built-in ones.
+
+Install a `.tar.gz` bundle under Settings -> Plugins, or put a directory into `ARK_PLUGINS_DIR` (the `plugins-data` volume in Compose), owned by the user that the API runs as (65532 in the image), and press "Scan directory". Review what it asks for, approve it, and enable it. A version that asks for more is off until that is approved too.
+
+- The SHA-256 in `ark-plugin.json` is checked before every start. With `ARK_PLUGIN_TRUSTED_KEYS`, the program also needs a [minisign](https://jedisct1.github.io/minisign/) signature of one of these keys, in the manifest or in `<binary>.minisig`.
+- A plugin inherits no environment variables, and gets the credentials of its own connectors and channels only with `secrets:read`.
+- On Linux (amd64 and arm64, kernel 5.13+), [Landlock](https://landlock.io) limits it to its own directory, a scratch directory, and system libraries and certificates, and a seccomp filter keeps it from starting other programs and from touching other processes. Without a `network:` permission it cannot open network connections. The kernel cannot tell `network:outbound` from `network:private`, so either allows both, and before Landlock ABI 9 also Unix sockets that the API's user can open. Where any of this is missing, a plugin runs only with "Allow unsandboxed".
+- `ARK_PLUGIN_MEMORY_MB` limits its memory. One that crashes is started again, until it has crashed 5 times within 5 minutes.
+
+An installation that was updated from 0.2.0 needs the `docker-compose.yml` of this version for the volume. Before going back to 0.2.0 by hand, delete the widgets and embeds of external plugins, as its web app cannot show them.
+
+To write one in Go, implement the interfaces of [`pkg/pluginsdk`](pkg/pluginsdk/plugin.go) and call `pluginsdk.Serve`; [`plugin.proto`](pkg/pluginsdk/plugin.proto) describes the protocol for other languages. [`examples/plugins/http-json`](examples/plugins/http-json/README.md) reads values out of any JSON API, and `make example-plugin` builds its bundle.
 
 ## Alerts
 

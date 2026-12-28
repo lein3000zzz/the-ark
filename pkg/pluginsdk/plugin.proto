@@ -1,0 +1,70 @@
+// The protocol between The Ark and a plugin, for plugins that are not written in Go. Those that are use
+// the package pluginsdk, which needs no code generated from this.
+//
+// A plugin is a program that speaks the protocol of github.com/hashicorp/go-plugin: it is started with
+// ARK_PLUGIN=the-ark-plugin-v1 in its environment, listens on a Unix socket below PLUGIN_UNIX_SOCKET_DIR,
+// and says where on its standard output. The version of the protocol is 1, and TLS with the certificate
+// in PLUGIN_CLIENT_CERT is needed.
+//
+// Every request and every answer is a JSON object within a BytesValue. The fields of a request are listed
+// below. An answer has a result, an error, or both:
+//
+//   {"result": ..., "error": {"kind": "invalid", "message": "...", "retry_after_ms": 0}}
+//
+// The kind of an error is invalid, not_read, chat_gone, rate_limited or failed. What the objects look like
+// is in types.go and blocks.go, whose fields have the names that they have in JSON.
+syntax = "proto3";
+
+package ark.plugin.v1;
+
+import "google/protobuf/wrappers.proto";
+
+option go_package = "github.com/lein3000zzz/the-ark/pkg/pluginsdk";
+
+// A method that a plugin does not have answers with the status UNIMPLEMENTED.
+service Plugin {
+  // {} -> {"manifest": Manifest, "methods": [string]}
+  rpc Manifest(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+
+  // {config} -> nothing
+  rpc ValidateConfig(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {secret} -> nothing
+  rpc ValidateSecret(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {config} -> string
+  rpc Endpoint(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+
+  // {config, secret} -> TestResult
+  rpc Test(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {config, secret} -> PollResult
+  rpc Poll(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {payload, connector} -> [Signal]
+  rpc ExtractSignals(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {payload, connector} -> [SearchItem]
+  rpc SearchItems(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+
+  // {kind, config, embed} -> nothing
+  rpc ValidateEmbedConfig(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {kind, latest, hour, config, embed} -> EmbedView
+  rpc SanitizeEmbed(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {kind, latest, config, embed} -> Badge, or no result if there is nothing to say
+  rpc RenderBadge(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+
+  // {name, config} -> bool
+  rpc ActionAllowed(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {action: ActionRequest} -> ActionDescription, with an error in "refusal" if it cannot be done
+  rpc DescribeAction(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {action: ActionRequest} -> ActionResult
+  rpc ExecuteAction(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {query: QueryRequest} -> QueryResult
+  rpc ExecuteQuery(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+
+  // {payload, connector} -> [Block]
+  rpc RenderPage(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {kind, payload, connector, widget_config} -> [Block]
+  rpc RenderWidget(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+
+  // {config, secret} -> TestResult
+  rpc AlertTest(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+  // {config, secret, message: AlertMessage} -> AlertRefs
+  rpc AlertSend(google.protobuf.BytesValue) returns (google.protobuf.BytesValue);
+}
