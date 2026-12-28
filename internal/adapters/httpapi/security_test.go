@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lein3000zzz/the-ark/internal/adapters/httpapi"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/proxmox"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
 	"github.com/lein3000zzz/the-ark/internal/core/services/auth"
@@ -61,11 +62,32 @@ type app struct {
 	updater  *sidecar
 }
 
+// rehearsed is a plugin that reads what a test tells it to, and shows it to strangers as the real one
+// would.
+type rehearsed struct {
+	*memstore.Driver
+
+	shows *proxmox.Driver
+}
+
+func (r rehearsed) Manifest() domain.PluginManifest {
+	manifest := r.Driver.Manifest()
+	manifest.EmbedSpecs = r.shows.Manifest().EmbedSpecs
+
+	return manifest
+}
+
+func (r rehearsed) SanitizeEmbed(
+	kind domain.EmbedKind, latest domain.Snapshot, hour []domain.Snapshot, connector json.RawMessage, config domain.EmbedConfig,
+) (domain.EmbedPluginView, error) {
+	return r.shows.SanitizeEmbed(kind, latest, hour, connector, config)
+}
+
 func newApp(t *testing.T, util *observability.Utility, publicURL string, pingErr error) *app {
 	t.Helper()
 
-	driver := memstore.NewDriver(domain.ConnectorProxmox)
-	a := newAppWith(t, util, publicURL, pingErr, driver)
+	driver := memstore.NewDriver("proxmox")
+	a := newAppWith(t, util, publicURL, pingErr, rehearsed{Driver: driver, shows: proxmox.New(nil)})
 	a.driver = driver
 
 	return a
@@ -73,7 +95,7 @@ func newApp(t *testing.T, util *observability.Utility, publicURL string, pingErr
 
 // newAppWith is newApp with the connector drivers of a test.
 func newAppWith(
-	t *testing.T, util *observability.Utility, publicURL string, pingErr error, drivers ...ports.ConnectorDriver,
+	t *testing.T, util *observability.Utility, publicURL string, pingErr error, drivers ...ports.Plugin,
 ) *app {
 	t.Helper()
 
@@ -91,12 +113,12 @@ func newAppWith(
 	installation := domain.Installation{Name: "The Ark", Version: "1.2.3", Commit: "abc123", PublicURL: publicURL}
 	settings := mail.NewSettings(store, secrets)
 
-	registry, err := ports.NewConnectorRegistry(drivers...)
+	registry, err := ports.NewPluginRegistry(drivers...)
 	require.NoError(t, err)
 
 	hub, streams := events.New(), httpapi.NewEventStreams()
 	bookmarkService := bookmarks.New(bookmarks.Options{Store: store, Events: hub})
-	widgetService := widgets.New(store, hub)
+	widgetService := widgets.New(store, registry, hub)
 	connectors := telemetry.NewConnectors(telemetry.Options{
 		Store: store, Vault: secrets, Registry: registry, Events: hub, Log: util.Logger,
 	})
@@ -104,7 +126,7 @@ func newAppWith(
 	t.Cleanup(connectors.Close)
 
 	health := system.New(pinger{err: pingErr}, store, mailbox, installation, util.Logger)
-	embedService := embeds.New(embeds.Options{Store: store, Events: hub, Health: health, Log: util.Logger})
+	embedService := embeds.New(embeds.Options{Store: store, Events: hub, Health: health, Registry: registry, Log: util.Logger})
 
 	source, updater := &releases{}, &sidecar{}
 	updateService := updates.New(updates.Options{
@@ -574,7 +596,14 @@ func TestEverythingElseNeedsASession(t *testing.T) {
 		}
 	}
 
-	assert.Greater(t, protected, 49)
+	assert.Greater(t, protected, 54)
+
+	for path, method := range map[string]string{
+		"/plugins": "get", "/plugins/{id}": "get", "/connectors/{id}/view": "get",
+		"/connectors/{id}/actions/{action}": "post", "/connectors/{id}/queries/{query}": "post",
+	} {
+		assert.Contains(t, document.Paths["/api/v1"+path], method, "the plugins are looked at as well")
+	}
 
 	for _, name := range []string{"get /status", "post /check", "post /apply", "patch /settings"} {
 		method, path, _ := strings.Cut(name, " ")

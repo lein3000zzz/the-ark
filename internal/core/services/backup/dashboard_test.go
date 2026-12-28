@@ -38,7 +38,7 @@ func (f *fixture) fill(t *testing.T) (domain.Bookmark, domain.Connector) {
 	})
 	require.NoError(t, err)
 
-	connector, err := f.connectors.Create(ctx, domain.Client{}, f.user.ID, domain.ConnectorProxmox, telemetry.ConnectorInput{
+	connector, err := f.connectors.Create(ctx, domain.Client{}, f.user.ID, "proxmox", telemetry.ConnectorInput{
 		Name: "Home", Enabled: false, PollIntervalSec: 45,
 		Config: json.RawMessage(`{"url":"https://pve.example.com:8006","note":"basement"}`),
 		Secret: json.RawMessage(`{"token":"` + connectorToken + `"}`),
@@ -156,7 +156,7 @@ func TestWidgetsStayAboutTheirConnector(t *testing.T) {
 
 	for _, id := range []string{there.ID.String(), gone, "odd"} {
 		_, err := from.widgets.Create(t.Context(), domain.Widget{
-			Kind: domain.WidgetProxmox, Title: "Home", Config: json.RawMessage(fmt.Sprintf(config, id)),
+			Kind: "proxmox_overview", Title: "Home", Config: json.RawMessage(fmt.Sprintf(config, id)),
 		})
 		require.NoError(t, err)
 	}

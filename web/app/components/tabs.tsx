@@ -5,6 +5,8 @@ interface TabsProps<T extends string> {
   tabs: { id: T; title: string }[]
   selected: T
   onSelect: (id: T) => void
+  /** What the IDs of the elements begin with, for tabs that are not the only ones of a page. */
+  prefix?: string
   /** The panel of the selected tab. */
   children: ReactNode
 }
@@ -15,6 +17,7 @@ export function Tabs<T extends string>({
   tabs,
   selected,
   onSelect,
+  prefix = 'tab',
   children,
 }: TabsProps<T>) {
   const list = useRef<HTMLDivElement>(null)
@@ -32,7 +35,7 @@ export function Tabs<T extends string>({
     if (tab) {
       event.preventDefault()
       onSelect(tab.id)
-      list.current?.querySelector<HTMLElement>(`#tab-${tab.id}`)?.focus()
+      list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[tabs.indexOf(tab)]?.focus()
     }
   }
 
@@ -42,11 +45,11 @@ export function Tabs<T extends string>({
         {tabs.map(({ id, title }) => (
           <button
             key={id}
-            id={`tab-${id}`}
+            id={`${prefix}-${id}`}
             type="button"
             role="tab"
             aria-selected={id === selected}
-            aria-controls="tab-panel"
+            aria-controls={`${prefix}-panel`}
             tabIndex={id === selected ? 0 : -1}
             onClick={() => onSelect(id)}
             onKeyDown={onKeyDown}
@@ -55,7 +58,7 @@ export function Tabs<T extends string>({
           </button>
         ))}
       </div>
-      <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${selected}`}>
+      <div id={`${prefix}-panel`} role="tabpanel" aria-labelledby={`${prefix}-${selected}`}>
         {children}
       </div>
     </div>

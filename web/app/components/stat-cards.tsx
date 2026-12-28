@@ -19,8 +19,10 @@ export function StatCards({ label: name, stats }: { label: string; stats: Stat[]
       className="grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-flow-col xl:auto-cols-fr xl:grid-cols-none"
       aria-label={name}
     >
-      {stats.map(({ label, value, of, detail, alarm }) => (
-        <div key={label} className="lein-box flex min-w-0 flex-col p-5">
+      {stats.map(({ label, value, of, detail, alarm }, index) => (
+        // A plugin may use a label twice, and they come in their order.
+        // oxlint-disable-next-line react/no-array-index-key
+        <div key={`${label} ${index}`} className="lein-box flex min-w-0 flex-col p-5">
           {/* The number is seen first, but read out after what it is. */}
           <dt className="order-2 text-xs text-muted-foreground">{label}</dt>
           <dd

@@ -396,6 +396,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors/{id}/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Have the plugin of a connector do something
+         * @description The actions are the action_specs of the plugin. Most have to be allowed in the connector's config. Every request that makes sense by itself goes into the audit log, also when it is refused. The connector is read again afterwards. Answers 424 when the system refuses or does not answer.
+         */
+        post: operations["execute-connector-action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connectors/{id}/cliproxy/action": {
         parameters: {
             query?: never;
@@ -536,6 +556,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors/{id}/queries/{query}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Have the plugin of a connector look something up
+         * @description The queries are the query_specs of the plugin. The answer is read each time, and not stored. Answers 424 when the system refuses or does not answer.
+         */
+        post: operations["query-connector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connectors/{id}/test": {
         parameters: {
             query?: never;
@@ -550,6 +590,26 @@ export interface paths {
          * @description Answers 200 whether or not they work, and says which.
          */
         post: operations["test-connector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/{id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the plugin of a connector shows it
+         * @description Blocks of data, which the pages know how to draw. There is no markup in them.
+         */
+        get: operations["view-connector"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -668,6 +728,40 @@ export interface paths {
          * @description Says what is running and whether it is set up.
          */
         get: operations["get-meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plugins, and what they bring */
+        get: operations["list-plugins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A plugin, and what it brings */
+        get: operations["get-plugin"];
         put?: never;
         post?: never;
         delete?: never;
@@ -985,6 +1079,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ActionSpec: {
+            /** @description The field of the config that has to be on for it */
+            config_gate?: string;
+            /** @description Whether it can break something */
+            dangerous: boolean;
+            description: string;
+            label: string;
+            name: string;
+            /** @description Whether a request has to say that it was confirmed */
+            requires_confirm: boolean;
+        };
         ApplyUpdateRequest: {
             /**
              * @description The latest release, which has to be newer than what runs
@@ -1211,8 +1316,8 @@ export interface components {
             has_secret: boolean;
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "proxmox" | "tailscale" | "grafana" | "cliproxy";
+            /** @description The id of its plugin */
+            kind: string;
             last_error: string;
             /**
              * Format: date-time
@@ -1238,27 +1343,27 @@ export interface components {
             snapshot?: components["schemas"]["SnapshotBody"];
         };
         ConnectorRequest: {
-            /** @description Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions */
+            /** @description Where the system is, and what to read there. The fields are those of the config_schema of the plugin */
             config?: {
                 [key: string]: unknown;
             };
             /** @description Whether it is polled, which it is unless this says otherwise */
             enabled?: boolean;
-            /** @enum {string} */
-            kind: "proxmox" | "tailscale" | "grafana" | "cliproxy";
+            /** @description The id of a connector plugin */
+            kind: string;
             name: string;
             /**
              * Format: int64
              * @default 30
              */
             poll_interval_sec: number;
-            /** @description The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else */
+            /** @description The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. Empty keeps the saved ones, unless the connector now leads somewhere else */
             secret?: {
                 [key: string]: unknown;
             };
         };
         ConnectorSettings: {
-            /** @description Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions */
+            /** @description Where the system is, and what to read there. The fields are those of the config_schema of the plugin */
             config?: {
                 [key: string]: unknown;
             };
@@ -1270,7 +1375,7 @@ export interface components {
              * @default 30
              */
             poll_interval_sec: number;
-            /** @description The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else */
+            /** @description The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. Empty keeps the saved ones, unless the connector now leads somewhere else */
             secret?: {
                 [key: string]: unknown;
             };
@@ -1283,6 +1388,18 @@ export interface components {
             /** @description What answered */
             message?: string;
             ok: boolean;
+        };
+        ConnectorView: {
+            blocks: components["schemas"]["UIBlock"][];
+            /** @description The id of the plugin */
+            plugin: string;
+            /** @description Whether the plugin describes any pages. If not, there are no blocks */
+            supported: boolean;
+            /**
+             * Format: date-time
+             * @description When the connector was read. Null before that
+             */
+            updated_at: string | null;
         };
         DatabaseHealth: {
             /**
@@ -1320,8 +1437,7 @@ export interface components {
             enabled: boolean;
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "system_health" | "bookmarks" | "bookmark_status" | "proxmox_overview" | "tailscale_overview" | "grafana_alerts" | "grafana_metric" | "cliproxy_overview";
+            kind: string;
             /**
              * Format: uuid
              * @description The bookmark or the connector it is about, which may be gone
@@ -1336,15 +1452,19 @@ export interface components {
         EmbedConfig: {
             /** @description The left side of the badge, instead of the usual one */
             badge_label?: string;
+            /** @description The other config_fields of a kind that a plugin brings */
+            fields?: {
+                [key: string]: unknown;
+            };
             /** @description For bookmarks: the only group to show */
             group_name?: string;
-            /** @description For grafana_metric, which needs it: the id of a query of the connector */
+            /** @description For the kinds that show one metric: its id in the config of the connector */
             query_id?: string;
-            /** @description For grafana_alerts: also show the names of those that fire */
+            /** @description For the kinds that have it: also show the names of the alerts that fire */
             show_alert_names?: boolean;
             /** @description For bookmarks and bookmark_status: also show where they lead */
             show_links?: boolean;
-            /** @description For proxmox_overview: also show the nodes by name */
+            /** @description For the kinds that have it: also show machines by name */
             show_names?: boolean;
         };
         EmbedEvents: {
@@ -1363,8 +1483,8 @@ export interface components {
             config?: components["schemas"]["EmbedConfig"];
             /** @description Whether strangers can see it, which they can unless this says otherwise */
             enabled?: boolean;
-            /** @enum {string} */
-            kind: "system_health" | "bookmarks" | "bookmark_status" | "proxmox_overview" | "tailscale_overview" | "grafana_alerts" | "grafana_metric" | "cliproxy_overview";
+            /** @description system_health, bookmarks, bookmark_status, or one of the embed_specs of a plugin */
+            kind: string;
             /**
              * Format: uuid
              * @description The bookmark or the connector it is about. system_health and bookmarks have none
@@ -1385,16 +1505,32 @@ export interface components {
             source_id?: string;
             title: string;
         };
+        EmbedSpec: {
+            /** @description What can be set besides the label of the badge */
+            config_fields: components["schemas"]["PluginField"][];
+            /** @description The left side of its badge. Empty is the title of the embed */
+            default_badge_label: string;
+            description: string;
+            kind: string;
+            /** @description Whether it is about one bookmark or connector */
+            needs_source: boolean;
+            title: string;
+        };
         EmbedView: {
             /** @description The sites that may frame it. None means any */
             allowed_origins: string[];
+            /** @description What a plugin has for pages that do not know it */
+            blocks?: components["schemas"]["UIBlock"][];
             /** @description For bookmarks and bookmark_status */
             bookmarks?: components["schemas"]["BookmarksView"];
             cliproxy?: components["schemas"]["CLIProxyView"];
             grafana_alerts?: components["schemas"]["GrafanaAlertsView"];
             grafana_metric?: components["schemas"]["GrafanaMetricView"];
-            /** @enum {string} */
-            kind: "system_health" | "bookmarks" | "bookmark_status" | "proxmox_overview" | "tailscale_overview" | "grafana_alerts" | "grafana_metric" | "cliproxy_overview";
+            kind: string;
+            /** @description For the kinds that a plugin brings, unless they have a field of their own here. What is in it depends on the kind */
+            plugin_data?: {
+                [key: string]: unknown;
+            };
             proxmox?: components["schemas"]["ProxmoxView"];
             /** @enum {string} */
             status: "unknown" | "ok" | "degraded" | "error";
@@ -1447,6 +1583,10 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
+        };
+        FieldOption: {
+            label: string;
+            value: string;
         };
         GrafanaAlertsView: {
             /** Format: int64 */
@@ -1641,6 +1781,92 @@ export interface components {
             /** @description 12 to 256 characters */
             new_password: string;
         };
+        PluginActionReport: {
+            action: string;
+            /** @description What else came of it. The fields depend on the plugin */
+            data: {
+                [key: string]: unknown;
+            };
+            /** @description What there is to say */
+            message?: string;
+            /** @description Whether it was accepted and goes on by itself */
+            pending: boolean;
+        };
+        PluginActionRequest: {
+            /** @description Whether someone was asked if they mean it, which some actions need */
+            confirmed?: boolean;
+            /** @description What else the action needs. The fields depend on the plugin */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
+        PluginField: {
+            /** @description What it is unless something else is entered */
+            default?: unknown;
+            help?: string;
+            key: string;
+            label: string;
+            /** @description For a select */
+            options?: components["schemas"]["FieldOption"][];
+            placeholder?: string;
+            required: boolean;
+            /** @description Whether it is a credential */
+            secret: boolean;
+            /** @enum {string} */
+            type: "string" | "number" | "boolean" | "url" | "select" | "secret" | "textarea" | "json";
+        };
+        PluginList: {
+            /** @description The kinds of embeds that need no plugin */
+            embeds: components["schemas"]["EmbedSpec"][];
+            plugins: components["schemas"]["PluginManifest"][];
+            /** @description The kinds of widgets that need no plugin */
+            widgets: components["schemas"]["WidgetSpec"][];
+        };
+        PluginManifest: {
+            action_specs: components["schemas"]["ActionSpec"][];
+            capabilities: ("poll" | "signals" | "search" | "actions" | "queries" | "embeds" | "badges" | "ui_blocks" | "alert_send")[];
+            /** @enum {string} */
+            category: "connector" | "alert_channel" | "widget";
+            /** @description The fields of a config, which is shown and exported as it is */
+            config_schema: components["schemas"]["PluginField"][];
+            description: string;
+            embed_specs: components["schemas"]["EmbedSpec"][];
+            id: string;
+            name: string;
+            /** @description Its entry in the navigation. Missing if it has none */
+            nav_item?: components["schemas"]["PluginNavItem"];
+            query_specs: components["schemas"]["QuerySpec"][];
+            /** @description The fields of a secret, which is never shown again */
+            secret_schema: components["schemas"]["PluginField"][];
+            /** @enum {string} */
+            source: "builtin" | "external";
+            version: string;
+            widget_specs: components["schemas"]["WidgetSpec"][];
+        };
+        PluginNavItem: {
+            /** @description The name of an icon. An unknown one is shown as a plug */
+            icon: string;
+            label: string;
+            /**
+             * Format: int64
+             * @description The lowest comes first
+             */
+            order: number;
+            slug: string;
+        };
+        PluginQueryReport: {
+            /** @description The fields depend on the plugin */
+            data: {
+                [key: string]: unknown;
+            };
+            query: string;
+        };
+        PluginQueryRequest: {
+            /** @description What else the query needs. The fields depend on the plugin */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
         PowerReport: {
             /** @enum {string} */
             action: "start" | "stop" | "shutdown" | "reboot";
@@ -1743,6 +1969,11 @@ export interface components {
             vms_running: number;
             /** Format: int64 */
             vms_total: number;
+        };
+        QuerySpec: {
+            description: string;
+            label: string;
+            name: string;
         };
         RecoveryCodes: {
             /** @description Each works once in place of a code from the mail. Shown only now. */
@@ -1851,6 +2082,93 @@ export interface components {
             /** @description Seconds since 1970, of the last hour */
             times: number[];
         };
+        UIAction: {
+            action: string;
+            /** @description What to ask before it is done */
+            confirm?: string;
+            label: string;
+            /** @description What to send along */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
+        UIBlock: {
+            actions?: components["schemas"]["UIAction"][];
+            chart?: components["schemas"]["UIChart"];
+            facts?: components["schemas"]["UIFact"][];
+            /** @description Simple Markdown. HTML in it is shown as text */
+            markdown?: string;
+            meters?: components["schemas"]["UIMeter"][];
+            notice?: components["schemas"]["UINotice"];
+            stats?: components["schemas"]["UIStat"][];
+            table?: components["schemas"]["UITable"];
+            tabs?: components["schemas"]["UITab"][];
+            title?: string;
+            /** @enum {string} */
+            type: "stat_cards" | "meters" | "table" | "chart" | "notice" | "facts" | "actions" | "tabs" | "markdown";
+        };
+        UICell: {
+            text: string;
+            /** @enum {string} */
+            tone?: "unknown" | "ok" | "degraded" | "error";
+            url?: string;
+        };
+        UIChart: {
+            series: components["schemas"]["UISeries"][];
+            /** @description Seconds since 1970, the oldest first */
+            times: number[];
+            unit?: string;
+        };
+        UIColumn: {
+            /** @enum {string} */
+            align?: "start" | "end";
+            label: string;
+        };
+        UIFact: {
+            label: string;
+            url?: string;
+            value: string;
+        };
+        UIMeter: {
+            label: string;
+            /**
+             * Format: double
+             * @description From 0 to 100. Null when nobody knows
+             */
+            pct: number | null;
+            /** @description What to show instead of the percentage */
+            text?: string;
+            /** @enum {string} */
+            tone?: "unknown" | "ok" | "degraded" | "error";
+        };
+        UINotice: {
+            text: string;
+            /** @enum {string} */
+            tone?: "unknown" | "ok" | "degraded" | "error";
+        };
+        UISeries: {
+            label: string;
+            /** @description One for each of the times, null for none */
+            values: (number | null)[];
+        };
+        UIStat: {
+            hint?: string;
+            label: string;
+            /** @enum {string} */
+            tone?: "unknown" | "ok" | "degraded" | "error";
+            value: string;
+        };
+        UITab: {
+            blocks: components["schemas"]["UIBlock"][];
+            label: string;
+        };
+        UITable: {
+            columns: components["schemas"]["UIColumn"][];
+            /** @description What to say without any rows */
+            empty?: string;
+            /** @description Each has a cell for every column */
+            rows: (components["schemas"]["UICell"][] | null)[];
+        };
         UpdateJobBody: {
             /** Format: date-time */
             finished_at?: string;
@@ -1923,8 +2241,7 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "system_health" | "bookmarks" | "connector_summary" | "proxmox_overview" | "tailscale_overview" | "grafana_alerts" | "cliproxy_overview";
+            kind: string;
             title: string;
             /** Format: date-time */
             updated_at: string;
@@ -1964,8 +2281,29 @@ export interface components {
             config?: {
                 [key: string]: unknown;
             };
-            /** @enum {string} */
-            kind: "system_health" | "bookmarks" | "connector_summary" | "proxmox_overview" | "tailscale_overview" | "grafana_alerts" | "cliproxy_overview";
+            /** @description system_health, bookmarks, connector_summary, or one of the widget_specs of a plugin */
+            kind: string;
+            title: string;
+        };
+        WidgetSpec: {
+            /**
+             * Format: int64
+             * @description How many of the four columns a new one takes
+             */
+            default_col_span: number;
+            /**
+             * Format: int64
+             * @description The height of a new one on a grid of cells
+             */
+            default_h: number;
+            /**
+             * Format: int64
+             * @description The width of a new one on a grid of cells
+             */
+            default_w: number;
+            description: string;
+            kind: string;
+            requires_connector: boolean;
             title: string;
         };
     };
@@ -3347,6 +3685,96 @@ export interface operations {
             };
         };
     };
+    "execute-connector-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginActionReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "manage-cliproxy": {
         parameters: {
             query?: never;
@@ -3850,6 +4278,78 @@ export interface operations {
             };
         };
     };
+    "query-connector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                query: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginQueryReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "test-connector": {
         parameters: {
             query?: never;
@@ -3868,6 +4368,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConnectorTestReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "view-connector": {
+        parameters: {
+            query?: {
+                /** @description A widget of a kind that the plugin brings. Without it, this is about the page of the connector */
+                widget_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorView"];
                 };
             };
             /** @description Unauthorized */
@@ -4329,6 +4890,102 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-plugin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginManifest"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

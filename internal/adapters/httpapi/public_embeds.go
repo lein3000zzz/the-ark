@@ -27,9 +27,6 @@ const (
 
 var publicTag = []string{"Public"}
 
-// EmbedView is an embed as a stranger sees it: only what the core lets out.
-type EmbedView embeds.View
-
 // EmbedGone is the data of a gone event: none.
 type EmbedGone struct{}
 
@@ -122,7 +119,7 @@ func (h *handlers) publicEmbed(ctx context.Context, in *tokenInput) (*embedViewO
 		return nil, h.answer(ctx, err)
 	}
 
-	return &embedViewOutput{CacheControl: noStore, Body: EmbedView(view)}, nil
+	return &embedViewOutput{CacheControl: noStore, Body: NewEmbedView(view)}, nil
 }
 
 func (h *handlers) badge(ctx context.Context, in *badgeInput) (*badgeOutput, error) {
@@ -197,7 +194,7 @@ func (h *handlers) forwardViews(ctx context.Context, updates <-chan embeds.Updat
 		event := Event{Name: "gone", Data: []byte("{}")}
 
 		if !update.Gone {
-			raw, err := json.Marshal(EmbedView(update.View))
+			raw, err := json.Marshal(NewEmbedView(update.View))
 			if err != nil {
 				h.log.Error(ctx, "cannot send an embed", logging.Err(err))
 

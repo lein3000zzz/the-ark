@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
+	"github.com/lein3000zzz/the-ark/internal/core/services/telemetry"
 )
 
 // CLIProxyActionRequest is something to do with a CLIProxyAPI. A field that the action has no use
@@ -118,23 +120,36 @@ func (h *handlers) manageCLIProxy(ctx context.Context, in *struct {
 	Body CLIProxyActionRequest
 },
 ) (*cliproxyActionOutput, error) {
-	outcome, err := h.Connectors.ManageProxy(
-		ctx, visitorFrom(ctx).client, identityFrom(ctx).User.ID, in.ID, domain.ProxyCommand{
-			Action:    domain.ProxyAction(in.Body.Action),
-			AuthIndex: in.Body.AuthIndex,
-			Name:      in.Body.Name,
-			PluginID:  in.Body.PluginID,
-			Disabled:  in.Body.Disabled,
-			Switch:    domain.ProxySwitch(in.Body.Key),
-			Value:     in.Body.Value,
-		})
+	result, err := h.act(ctx, in.ID, pluginCLIProxy, "manage", in.Body)
 	if err != nil {
 		return nil, h.answer(ctx, err)
 	}
 
-	return &cliproxyActionOutput{Body: CLIProxyActionReport{
-		Action: in.Body.Action, Account: outcome.Account, Message: outcome.Message,
-	}}, nil
+	report := CLIProxyActionReport{Action: in.Body.Action, Message: result.Message}
+	if err := json.Unmarshal(result.Data, &report); err != nil {
+		return nil, h.answer(ctx, err)
+	}
+
+	return &cliproxyActionOutput{Body: report}, nil
+}
+
+// lookUp answers a query of the plugin. What it says has the fields of the body.
+func (h *handlers) lookUp(ctx context.Context, id uuid.UUID, query string, params map[string]any, body any) error {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return h.answer(ctx, domain.Invalid("this cannot be sent"))
+	}
+
+	result, err := h.Connectors.Query(ctx, id, telemetry.Command{Plugin: pluginCLIProxy, Name: query, Params: raw})
+	if err != nil {
+		return h.answer(ctx, err)
+	}
+
+	if err := json.Unmarshal(result.Data, body); err != nil {
+		return h.answer(ctx, err)
+	}
+
+	return nil
 }
 
 func (h *handlers) cliproxyLogs(ctx context.Context, in *struct {
@@ -143,25 +158,18 @@ func (h *handlers) cliproxyLogs(ctx context.Context, in *struct {
 	Limit  int       `query:"limit" minimum:"1" maximum:"1000" default:"200" doc:"How many lines to read"`
 },
 ) (*cliproxyLogsOutput, error) {
-	logs, err := h.Connectors.ProxyLogs(ctx, in.ID, domain.ProxyLogQuery{Cursor: in.Cursor, Limit: in.Limit})
-	if err != nil {
-		return nil, h.answer(ctx, err)
+	out := &cliproxyLogsOutput{}
+	if err := h.lookUp(ctx, in.ID, "logs", map[string]any{"cursor": in.Cursor, "limit": in.Limit}, &out.Body); err != nil {
+		return nil, err
 	}
 
-	return &cliproxyLogsOutput{Body: CLIProxyLogs{
-		LoggingToFile: logs.Enabled, Lines: logs.Lines, NextCursor: logs.NextCursor, CursorReset: logs.Reset,
-	}}, nil
+	return out, nil
 }
 
 func (h *handlers) cliproxyErrorLogs(ctx context.Context, in *idInput) (*cliproxyErrorLogsOutput, error) {
-	files, err := h.Connectors.ProxyErrorLogs(ctx, in.ID)
-	if err != nil {
-		return nil, h.answer(ctx, err)
-	}
-
-	out := &cliproxyErrorLogsOutput{Body: CLIProxyErrorLogList{Files: make([]CLIProxyErrorLog, len(files))}}
-	for i, file := range files {
-		out.Body.Files[i] = CLIProxyErrorLog{Name: file.Name, Size: file.Size, ModifiedAt: file.ModifiedAt}
+	out := &cliproxyErrorLogsOutput{}
+	if err := h.lookUp(ctx, in.ID, "error_logs", nil, &out.Body); err != nil {
+		return nil, err
 	}
 
 	return out, nil
@@ -172,10 +180,10 @@ func (h *handlers) cliproxyErrorLog(ctx context.Context, in *struct {
 	Name string    `path:"name" maxLength:"255" pattern:"^error-[A-Za-z0-9._-]+\\.log$" patternDescription:"the name of an error log"`
 },
 ) (*cliproxyErrorLogOutput, error) {
-	file, err := h.Connectors.ProxyErrorLog(ctx, in.ID, in.Name)
-	if err != nil {
-		return nil, h.answer(ctx, err)
+	out := &cliproxyErrorLogOutput{}
+	if err := h.lookUp(ctx, in.ID, "error_log", map[string]any{"name": in.Name}, &out.Body); err != nil {
+		return nil, err
 	}
 
-	return &cliproxyErrorLogOutput{Body: CLIProxyErrorLogBody{Name: file.Name, Text: file.Text, Truncated: file.Truncated}}, nil
+	return out, nil
 }

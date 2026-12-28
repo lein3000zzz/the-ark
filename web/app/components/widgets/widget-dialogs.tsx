@@ -4,11 +4,13 @@ import { createBrowserClient, type ConnectorBody, type WidgetBody } from '~/api/
 import { DeleteButton, Dialog } from '~/components/dialog'
 import { Field, MessageNotice, SubmitButton, textOf, type Message } from '~/components/form'
 import { SelectField } from '~/components/form-select'
+import { ownerOfWidget } from '~/lib/plugins'
+import { usePluginList, usePlugins } from '~/lib/plugins-context'
 import { useApi } from '~/lib/use-api'
 import { configOf, displayOf, pinOf, withPin, type Display } from '~/lib/widget-config'
-import { groupOf, WIDGET_KINDS, WIDGETS, type WidgetKind } from '~/lib/widgets'
+import { groupOf, isWidgetKind, widgetChoices, type WidgetChoice } from '~/lib/widgets'
 
-import { DisplaySettings } from './display-settings'
+import { DisplaySettings, PinnedConnector } from './display-settings'
 
 const ALL_GROUPS = ''
 
@@ -19,12 +21,12 @@ interface AddWidgetProps {
 
 export function AddWidgetDialog({ onClose, onSaved }: AddWidgetProps) {
   const { busy, run } = useApi()
-  const [adding, setAdding] = useState<WidgetKind | null>(null)
+  const [adding, setAdding] = useState<string | null>(null)
   const [message, setMessage] = useState<Message | null>(null)
 
-  async function add(kind: WidgetKind) {
-    const { title, span } = WIDGETS[kind]
+  const choices = widgetChoices(usePluginList())
 
+  async function add({ kind, title, span }: WidgetChoice) {
     setAdding(kind)
     setMessage(null)
 
@@ -43,8 +45,8 @@ export function AddWidgetDialog({ onClose, onSaved }: AddWidgetProps) {
   return (
     <Dialog title="Add widget" onClose={onClose}>
       <ul className="grid gap-4">
-        {WIDGET_KINDS.map((kind) => {
-          const { title, summary } = WIDGETS[kind]
+        {choices.map((choice) => {
+          const { kind, title, summary } = choice
 
           return (
             <li key={kind} className="flex items-center justify-between gap-4">
@@ -57,7 +59,7 @@ export function AddWidgetDialog({ onClose, onSaved }: AddWidgetProps) {
                 className="lein-button lein-button-small"
                 aria-label={`Add ${title}`}
                 aria-busy={busy && adding === kind}
-                onClick={() => void add(kind)}
+                onClick={() => void add(choice)}
               >
                 Add
               </button>
@@ -93,7 +95,12 @@ export function EditWidgetDialog({
   const { busy, run } = useApi()
   const [asked, setAsked] = useState(false)
   const [message, setMessage] = useState<Message | null>(null)
-  const [display, setDisplay] = useState<Display>(() => displayOf(widget.kind, widget.config))
+  // What can be chosen for the widget of a plugin that this app does not know is not known either.
+  const known = isWidgetKind(widget.kind) ? widget.kind : null
+  const [display, setDisplay] = useState<Display>(() =>
+    displayOf(known ?? 'connector_summary', widget.config),
+  )
+  const owner = ownerOfWidget(usePlugins(), widget.kind)
   const [pin, setPin] = useState(() => pinOf(widget.config) ?? '')
   const params = { path: { id: widget.id } }
   const group = groupOf(widget)
@@ -117,7 +124,8 @@ export function EditWidgetDialog({
 
     const form = new FormData(event.currentTarget)
     const { group: _, ...others } = widget.config
-    const config = configOf(widget.kind, withPin(others, pin), display)
+    const pinned = withPin(known === 'bookmarks' ? others : widget.config, pin)
+    const config = known ? configOf(known, pinned, display) : pinned
     const chosen = textOf(form, 'group')
 
     void finish(
@@ -156,14 +164,20 @@ export function EditWidgetDialog({
             ]}
           />
         )}
-        <DisplaySettings
-          kind={widget.kind}
-          connectors={connectors}
-          display={display}
-          onDisplay={setDisplay}
-          pin={pin}
-          onPin={setPin}
-        />
+        {known ? (
+          <DisplaySettings
+            kind={known}
+            connectors={connectors}
+            display={display}
+            onDisplay={setDisplay}
+            pin={pin}
+            onPin={setPin}
+          />
+        ) : (
+          owner && (
+            <PinnedConnector about={owner.id} connectors={connectors} pin={pin} onPin={setPin} />
+          )
+        )}
         <MessageNotice message={message} />
         <div className="flex flex-wrap items-center gap-2">
           <SubmitButton busy={busy && !asked}>Save</SubmitButton>

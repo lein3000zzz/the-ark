@@ -21,23 +21,34 @@ const (
 // WidgetKind is what a widget shows.
 type WidgetKind string
 
-// What a widget can show.
+// What a widget can show without any plugin.
 const (
 	WidgetSystemHealth     WidgetKind = "system_health"
 	WidgetBookmarks        WidgetKind = "bookmarks"
 	WidgetConnectorSummary WidgetKind = "connector_summary"
-	WidgetProxmox          WidgetKind = "proxmox_overview"
-	WidgetTailscale        WidgetKind = "tailscale_overview"
-	WidgetGrafanaAlerts    WidgetKind = "grafana_alerts"
-	WidgetCLIProxy         WidgetKind = "cliproxy_overview"
 )
 
-// WidgetKinds lists them.
-func WidgetKinds() []WidgetKind {
-	return []WidgetKind{
-		WidgetSystemHealth, WidgetBookmarks, WidgetConnectorSummary,
-		WidgetProxmox, WidgetTailscale, WidgetGrafanaAlerts, WidgetCLIProxy,
+// CoreWidgetSpecs describes them.
+func CoreWidgetSpecs() []WidgetSpec {
+	return []WidgetSpec{
+		{
+			Kind: WidgetSystemHealth, Title: "System health", Description: "The state of The Ark itself: its database, version and live updates.",
+			DefaultColSpan: 1, DefaultW: 3, DefaultH: 2,
+		},
+		{
+			Kind: WidgetBookmarks, Title: "Bookmarks", Description: "Links to your services, and whether each is up.",
+			DefaultColSpan: 2, DefaultW: 6, DefaultH: 4,
+		},
+		{
+			Kind: WidgetConnectorSummary, Title: "Connectors", Description: "The systems The Ark reads from, and whether each answers.",
+			DefaultColSpan: 1, DefaultW: 3, DefaultH: 2,
+		},
 	}
+}
+
+// Core says whether widgets of the kind need no plugin.
+func (k WidgetKind) Core() bool {
+	return slices.ContainsFunc(CoreWidgetSpecs(), func(spec WidgetSpec) bool { return spec.Kind == k })
 }
 
 // WidgetConnectorKey is where a widget's config has the ID of the only connector it is about.
@@ -65,9 +76,10 @@ type WidgetPlace struct {
 	ColSpan *int
 }
 
-// Normalize returns the widget ready to be stored, or says what is wrong with it.
+// Normalize returns the widget ready to be stored, or says what is wrong with it. Whether something
+// knows how to show its kind is not known here.
 func (w Widget) Normalize() (Widget, error) {
-	if !slices.Contains(WidgetKinds(), w.Kind) {
+	if !ValidSlug(string(w.Kind)) {
 		return Widget{}, Invalid("there is no widget of the kind %q", w.Kind)
 	}
 

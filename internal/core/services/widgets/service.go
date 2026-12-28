@@ -27,13 +27,30 @@ func firstWidgets() []domain.Widget {
 
 // Service looks after the widgets.
 type Service struct {
-	store  ports.Store
-	events ports.EventPublisher
+	store    ports.Store
+	registry *ports.PluginRegistry
+	events   ports.EventPublisher
 }
 
-// New returns a Service.
-func New(store ports.Store, events ports.EventPublisher) *Service {
-	return &Service{store: store, events: events}
+// New returns a Service. The registry has the plugins that bring the other kinds of widgets.
+func New(store ports.Store, registry *ports.PluginRegistry, events ports.EventPublisher) *Service {
+	return &Service{store: store, registry: registry, events: events}
+}
+
+// normalize returns a new widget ready to be stored, or says what is wrong with it.
+func (s *Service) normalize(widget domain.Widget) (domain.Widget, error) {
+	if !widget.Kind.Core() {
+		spec, ok := s.registry.WidgetSpec(widget.Kind)
+		if !ok {
+			return domain.Widget{}, domain.Invalid("there is no widget of the kind %q", widget.Kind)
+		}
+
+		if widget.ColSpan == 0 {
+			widget.ColSpan = spec.DefaultColSpan
+		}
+	}
+
+	return widget.Normalize()
 }
 
 // List returns the widgets in their order. The first time, it makes some.
@@ -108,7 +125,7 @@ func seed(ctx context.Context, tx ports.Store) error {
 
 // Create stores a new widget, after the others.
 func (s *Service) Create(ctx context.Context, widget domain.Widget) (domain.Widget, error) {
-	widget, err := widget.Normalize()
+	widget, err := s.normalize(widget)
 	if err != nil {
 		return domain.Widget{}, err
 	}
@@ -175,6 +192,7 @@ func (s *Service) Update(ctx context.Context, widget domain.Widget) (domain.Widg
 			return domain.ErrNotFound
 		}
 
+		// Its kind was checked when it was made, and its plugin may not be there at the moment.
 		if widget, err = widget.Normalize(); err != nil {
 			return err
 		}
@@ -291,7 +309,7 @@ func (s *Service) Replace(ctx context.Context, tx ports.Store, widgets []domain.
 	for position, widget := range widgets {
 		title := widget.Title
 
-		if widget, err = widget.Normalize(); err != nil {
+		if widget, err = s.normalize(widget); err != nil {
 			return domain.InvalidIn(fmt.Sprintf("widget %q", title), err)
 		}
 

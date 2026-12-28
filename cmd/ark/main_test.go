@@ -69,10 +69,10 @@ func TestReadPassword(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestEveryKindOfConnectorHasADriver(t *testing.T) {
+func TestThePluginsThatComeAlong(t *testing.T) {
 	t.Parallel()
 
-	registry, err := newConnectors(config.Config{})
+	registry, err := newPlugins(config.Config{})
 	require.NoError(t, err)
-	assert.Equal(t, domain.ConnectorKinds(), registry.Kinds())
+	assert.Equal(t, []domain.ConnectorKind{"proxmox", "tailscale", "grafana", "cliproxy"}, registry.ConnectorKinds())
 }

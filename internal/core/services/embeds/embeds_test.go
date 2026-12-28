@@ -24,7 +24,23 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/core/services/embeds"
 	"github.com/lein3000zzz/the-ark/internal/core/services/events"
 	"github.com/lein3000zzz/the-ark/internal/core/services/telemetry"
+	"github.com/lein3000zzz/the-ark/internal/embedtest"
 	"github.com/lein3000zzz/the-ark/internal/memstore"
+	"github.com/lein3000zzz/the-ark/internal/plugintest"
+)
+
+// The kinds of connectors and embeds of the plugins that come with The Ark.
+const (
+	kindProxmox   domain.ConnectorKind = "proxmox"
+	kindTailscale domain.ConnectorKind = "tailscale"
+	kindGrafana   domain.ConnectorKind = "grafana"
+	kindCLIProxy  domain.ConnectorKind = "cliproxy"
+
+	embedProxmox   domain.EmbedKind = "proxmox_overview"
+	embedTailscale domain.EmbedKind = "tailscale_overview"
+	embedAlerts    domain.EmbedKind = "grafana_alerts"
+	embedMetric    domain.EmbedKind = "grafana_metric"
+	embedCLIProxy  domain.EmbedKind = "cliproxy_overview"
 )
 
 type health struct {
@@ -52,16 +68,18 @@ type fixture struct {
 	store  *memstore.Store
 	hub    *events.Hub
 	health *health
-	actor  uuid.UUID
+	// registry has the plugins that decide what strangers see of a connector.
+	registry *ports.PluginRegistry
+	actor    uuid.UUID
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 
-	f := &fixture{store: memstore.New(), hub: events.New(), actor: uuid.New(), health: &health{is: domain.Health{
+	f := &fixture{store: memstore.New(), hub: events.New(), registry: plugintest.Registry(t), actor: uuid.New(), health: &health{is: domain.Health{
 		Status: domain.HealthOK, Database: domain.ComponentHealth{Status: domain.ComponentUp, Latency: 7 * time.Millisecond},
 	}}}
-	f.Service = embeds.New(embeds.Options{Store: f.store, Events: f.hub, Health: f.health, Log: logging.Noop()})
+	f.Service = embeds.New(embeds.Options{Store: f.store, Events: f.hub, Health: f.health, Registry: f.registry, Log: logging.Noop()})
 
 	return f
 }
@@ -136,11 +154,13 @@ func (f *fixture) bookmark(t *testing.T, title, group string) domain.Bookmark {
 }
 
 // show returns the view, and everything a stranger gets of it: as JSON and as a badge.
-func (f *fixture) show(t *testing.T, embed domain.Embed) (embeds.View, string) {
+func (f *fixture) show(t *testing.T, embed domain.Embed) (embedtest.View, string) {
 	t.Helper()
 
-	view, err := f.View(t.Context(), embed.Token)
+	shown, err := f.View(t.Context(), embed.Token)
 	require.NoError(t, err)
+
+	view := embedtest.Wire(shown)
 
 	raw, err := json.Marshal(view)
 	require.NoError(t, err)
@@ -225,9 +245,9 @@ func TestDefaultsGiveNothingAway(t *testing.T) {
 		"cpu_pct": 34.44, "mem_pct": 50, "disk_pct": 150, "node.canary.cpu_pct": 1, "devices_online": 12, "quota.canary.remaining_pct": 1,
 	}
 
-	proxmox := f.connector(t, domain.ConnectorProxmox, `{}`)
+	proxmox := f.connector(t, kindProxmox, `{}`)
 	f.record(t, domain.SourceConnector, proxmox, domain.StatusDegraded, proxmoxPayload, metrics)
-	view, shown := f.show(t, f.add(t, domain.Embed{Kind: domain.EmbedProxmox, SourceID: proxmox}))
+	view, shown := f.show(t, f.add(t, domain.Embed{Kind: embedProxmox, SourceID: proxmox}))
 	assertPrivate(t, shown, names...)
 	assert.Contains(t, shown, "3/4 online · 34% CPU")
 	assert.Equal(t, "degraded", view.Status)
@@ -236,22 +256,22 @@ func TestDefaultsGiveNothingAway(t *testing.T) {
 	assert.Nil(t, view.Proxmox.Nodes)
 	assert.Len(t, view.Proxmox.Times, 1)
 
-	tailnet := f.connector(t, domain.ConnectorTailscale, `{"tailnet":"canary"}`)
+	tailnet := f.connector(t, kindTailscale, `{"tailnet":"canary"}`)
 	f.record(t, domain.SourceConnector, tailnet, domain.StatusDegraded, tailscalePayload, metrics)
-	view, shown = f.show(t, f.add(t, domain.Embed{Kind: domain.EmbedTailscale, SourceID: tailnet}))
+	view, shown = f.show(t, f.add(t, domain.Embed{Kind: embedTailscale, SourceID: tailnet}))
 	assertPrivate(t, shown, names...)
 	assert.Contains(t, shown, "12/14 online · check keys")
 	assert.Equal(t, "warning", view.Tailscale.KeyHealth)
 
-	grafana := f.connector(t, domain.ConnectorGrafana, grafanaConfig)
+	grafana := f.connector(t, kindGrafana, grafanaConfig)
 	f.record(t, domain.SourceConnector, grafana, domain.StatusDegraded, grafanaPayload, metrics)
-	view, shown = f.show(t, f.add(t, domain.Embed{Kind: domain.EmbedGrafanaAlerts, SourceID: grafana}))
+	view, shown = f.show(t, f.add(t, domain.Embed{Kind: embedAlerts, SourceID: grafana}))
 	assertPrivate(t, shown, names...)
 	assert.Contains(t, shown, "2 firing · 1 pending")
 	assert.Nil(t, view.Alerts.Names)
 
 	view, shown = f.show(t, f.add(t, domain.Embed{
-		Kind: domain.EmbedGrafanaMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "cpu"},
+		Kind: embedMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "cpu"},
 	}))
 	assertPrivate(t, shown, names...)
 	assert.Contains(t, shown, ">34.4%<")
@@ -260,14 +280,14 @@ func TestDefaultsGiveNothingAway(t *testing.T) {
 	assert.Nil(t, view.Metric.Values[1])
 
 	view, shown = f.show(t, f.add(t, domain.Embed{
-		Kind: domain.EmbedGrafanaMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "bad"},
+		Kind: embedMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "bad"},
 	}))
 	assertPrivate(t, shown, names...)
 	assert.Equal(t, "error", view.Status)
 
-	proxy := f.connector(t, domain.ConnectorCLIProxy, `{}`)
+	proxy := f.connector(t, kindCLIProxy, `{}`)
 	f.record(t, domain.SourceConnector, proxy, domain.StatusOK, cliproxyPayload, metrics)
-	view, shown = f.show(t, f.add(t, domain.Embed{Kind: domain.EmbedCLIProxy, SourceID: proxy}))
+	view, shown = f.show(t, f.add(t, domain.Embed{Kind: embedCLIProxy, SourceID: proxy}))
 	assertPrivate(t, shown, names...)
 	assert.Contains(t, shown, "healthy · 84% quota")
 	assert.Len(t, view.CLIProxy.Quotas, 2)
@@ -302,10 +322,10 @@ func TestWhatAnEmbedMayShow(t *testing.T) {
 
 	f := newFixture(t)
 
-	proxmox := f.connector(t, domain.ConnectorProxmox, `{}`)
+	proxmox := f.connector(t, kindProxmox, `{}`)
 	f.record(t, domain.SourceConnector, proxmox, domain.StatusDegraded, proxmoxPayload, nil)
 	view, shown := f.show(t, f.add(t, domain.Embed{
-		Kind: domain.EmbedProxmox, SourceID: proxmox, Config: domain.EmbedConfig{ShowNames: true},
+		Kind: embedProxmox, SourceID: proxmox, Config: domain.EmbedConfig{ShowNames: true},
 	}))
 	assertPrivate(t, shown, "https://")
 	require.Len(t, view.Proxmox.Nodes, 4)
@@ -317,10 +337,10 @@ func TestWhatAnEmbedMayShow(t *testing.T) {
 	assert.Equal(t, "•••", view.Proxmox.Nodes[2].Name, "a name can be an address")
 	assert.Equal(t, "•••", view.Proxmox.Nodes[3].Name)
 
-	grafana := f.connector(t, domain.ConnectorGrafana, grafanaConfig)
+	grafana := f.connector(t, kindGrafana, grafanaConfig)
 	f.record(t, domain.SourceConnector, grafana, domain.StatusDegraded, grafanaPayload, nil)
 	view, shown = f.show(t, f.add(t, domain.Embed{
-		Kind: domain.EmbedGrafanaAlerts, SourceID: grafana, Config: domain.EmbedConfig{ShowAlertNames: true},
+		Kind: embedAlerts, SourceID: grafana, Config: domain.EmbedConfig{ShowAlertNames: true},
 	}))
 	assertPrivate(t, shown, "https://")
 	assert.Equal(t, []string{"Disk full", "••• is down"}, view.Alerts.Names)
@@ -359,14 +379,15 @@ func TestNothingIsKnown(t *testing.T) {
 
 	f := newFixture(t)
 	kinds := map[domain.EmbedKind]domain.EmbedConfig{
-		domain.EmbedProxmox: {ShowNames: true}, domain.EmbedTailscale: {}, domain.EmbedGrafanaAlerts: {ShowAlertNames: true},
-		domain.EmbedGrafanaMetric: {QueryID: "cpu"}, domain.EmbedCLIProxy: {},
+		embedProxmox: {ShowNames: true}, embedTailscale: {}, embedAlerts: {ShowAlertNames: true},
+		embedMetric: {QueryID: "cpu"}, embedCLIProxy: {},
 	}
 
 	for kind, config := range kinds {
-		source := f.connector(t, kind.Connector(), grafanaConfig)
+		owner, _ := f.registry.OwnerOfEmbed(kind)
+		source := f.connector(t, domain.ConnectorKind(owner), grafanaConfig)
 		embed := f.add(t, domain.Embed{Kind: kind, SourceID: source, Config: config, Title: "Mine"})
-		nothing := embeds.View{Kind: string(kind), Title: "Mine", Status: "unknown", AllowedOrigins: []string{}}
+		nothing := embedtest.View{Kind: string(kind), Title: "Mine", Status: "unknown", AllowedOrigins: []string{}}
 
 		view, shown := f.show(t, embed)
 		assert.Equal(t, nothing, view, "before the first poll")
@@ -423,16 +444,16 @@ func TestSourcesHaveToFit(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t)
-	proxmox, grafana := f.connector(t, domain.ConnectorProxmox, `{}`), f.connector(t, domain.ConnectorGrafana, grafanaConfig)
+	proxmox, grafana := f.connector(t, kindProxmox, `{}`), f.connector(t, kindGrafana, grafanaConfig)
 	bookmark := f.bookmark(t, "Films", "Media")
 
 	for name, embed := range map[string]domain.Embed{
-		"no such connector":   {Kind: domain.EmbedProxmox, SourceID: uuid.New()},
-		"another kind":        {Kind: domain.EmbedProxmox, SourceID: grafana},
-		"a bookmark":          {Kind: domain.EmbedProxmox, SourceID: bookmark.ID},
+		"no such connector":   {Kind: embedProxmox, SourceID: uuid.New()},
+		"another kind":        {Kind: embedProxmox, SourceID: grafana},
+		"a bookmark":          {Kind: embedProxmox, SourceID: bookmark.ID},
 		"no such bookmark":    {Kind: domain.EmbedBookmarkStatus, SourceID: uuid.New()},
 		"a connector instead": {Kind: domain.EmbedBookmarkStatus, SourceID: proxmox},
-		"no such metric":      {Kind: domain.EmbedGrafanaMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "x"}},
+		"no such metric":      {Kind: embedMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "x"}},
 	} {
 		var invalid *domain.InvalidError
 
@@ -441,7 +462,7 @@ func TestSourcesHaveToFit(t *testing.T) {
 		require.ErrorAs(t, err, &invalid, name)
 	}
 
-	embed := f.add(t, domain.Embed{Kind: domain.EmbedProxmox, SourceID: proxmox})
+	embed := f.add(t, domain.Embed{Kind: embedProxmox, SourceID: proxmox})
 	require.NoError(t, f.store.DeleteConnector(t.Context(), proxmox))
 
 	embed.Enabled = false
@@ -552,7 +573,7 @@ func TestPagesShareTheWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFixture(t)
 		store := &countingStore{Store: f.store}
-		f.Service = embeds.New(embeds.Options{Store: store, Events: f.hub, Health: f.health, Log: logging.Noop()})
+		f.Service = embeds.New(embeds.Options{Store: store, Events: f.hub, Health: f.health, Registry: f.registry, Log: logging.Noop()})
 
 		film := f.bookmark(t, "Films", "Media")
 		embed := f.add(t, domain.Embed{Kind: domain.EmbedBookmarks})
@@ -584,7 +605,7 @@ func TestHealthIsShownWithoutTheDatabase(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFixture(t)
 		store := &countingStore{Store: f.store}
-		f.Service = embeds.New(embeds.Options{Store: store, Events: f.hub, Health: f.health, Log: logging.Noop()})
+		f.Service = embeds.New(embeds.Options{Store: store, Events: f.hub, Health: f.health, Registry: f.registry, Log: logging.Noop()})
 		embed := f.add(t, domain.Embed{Kind: domain.EmbedSystemHealth})
 
 		updates, err := f.Watch(t.Context(), embed.Token)
@@ -649,8 +670,8 @@ func TestWatch(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		f := newFixture(t)
-		source, other := f.connector(t, domain.ConnectorTailscale, `{}`), f.connector(t, domain.ConnectorTailscale, `{}`)
-		embed := f.add(t, domain.Embed{Kind: domain.EmbedTailscale, SourceID: source})
+		source, other := f.connector(t, kindTailscale, `{}`), f.connector(t, kindTailscale, `{}`)
+		embed := f.add(t, domain.Embed{Kind: embedTailscale, SourceID: source})
 
 		updates, err := f.Watch(t.Context(), embed.Token)
 		require.NoError(t, err)
@@ -672,7 +693,7 @@ func TestWatch(t *testing.T) {
 		quiet("another connector")
 
 		f.record(t, domain.SourceConnector, source, domain.StatusOK, tailscalePayload, nil)
-		assert.Equal(t, 12, (<-updates).View.Tailscale.DevicesOnline)
+		assert.Equal(t, 12, embedtest.Wire((<-updates).View).Tailscale.DevicesOnline)
 
 		embed.Title = "Renamed"
 		_, err = f.Update(t.Context(), domain.Client{}, f.actor, embed)
@@ -687,7 +708,7 @@ func TestWatch(t *testing.T) {
 				strings.Replace(tailscalePayload, `"devices_online":12`, fmt.Sprintf(`"devices_online":%d`, i), 1), nil)
 		}
 
-		assert.Equal(t, 49, (<-updates).View.Tailscale.DevicesOnline)
+		assert.Equal(t, 49, embedtest.Wire((<-updates).View).Tailscale.DevicesOnline)
 		assert.Equal(t, 2*time.Second, time.Since(start))
 		quiet("one update for all of them")
 
@@ -761,10 +782,10 @@ func TestBadgeEscapesEverything(t *testing.T) {
 
 	configured := f.add(t, domain.Embed{Kind: domain.EmbedSystemHealth, Config: domain.EmbedConfig{BadgeLabel: short}})
 	titled := f.add(t, domain.Embed{Kind: domain.EmbedBookmarkStatus, Title: short, SourceID: f.bookmark(t, "x", "y").ID})
-	grafana := f.connector(t, domain.ConnectorGrafana, `{"queries":[{"id":"a"}]}`)
+	grafana := f.connector(t, kindGrafana, `{"queries":[{"id":"a"}]}`)
 	f.record(t, domain.SourceConnector, grafana, domain.StatusOK,
 		`{"queries":[{"id":"a","title":"x","unit":"<script>\"&","value":7}]}`, nil)
-	unit := f.add(t, domain.Embed{Kind: domain.EmbedGrafanaMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "a"}})
+	unit := f.add(t, domain.Embed{Kind: embedMetric, SourceID: grafana, Config: domain.EmbedConfig{QueryID: "a"}})
 
 	looks := []embeds.BadgeLook{
 		{}, {Label: evil}, {Style: "soft", Theme: "light"}, {Style: "soft", Theme: "auto"}, {Style: evil, Theme: evil},
@@ -811,4 +832,112 @@ func TestBadgeEscapesEverything(t *testing.T) {
 	light, err := f.Badge(t.Context(), configured.Token, embeds.BadgeLook{Theme: "light"})
 	require.NoError(t, err)
 	assert.NotEqual(t, raw, light)
+}
+
+// careless is a plugin that fails in the way that a test wants.
+type careless struct {
+	*memstore.Driver
+
+	sanitize func() (domain.EmbedPluginView, error)
+}
+
+func (c careless) SanitizeEmbed(
+	domain.EmbedKind, domain.Snapshot, []domain.Snapshot, json.RawMessage, domain.EmbedConfig,
+) (domain.EmbedPluginView, error) {
+	return c.sanitize()
+}
+
+// Whatever goes wrong within a plugin, strangers see a status and nothing of why.
+func TestPluginsThatFail(t *testing.T) {
+	t.Parallel()
+
+	for name, sanitize := range map[string]func() (domain.EmbedPluginView, error){
+		"an error": func() (domain.EmbedPluginView, error) {
+			return domain.EmbedPluginView{Data: json.RawMessage(`{"x":"canary"}`)}, errors.New("canary at 10.0.0.5")
+		},
+		"a panic":       func() (domain.EmbedPluginView, error) { panic("canary") },
+		"no object":     func() (domain.EmbedPluginView, error) { return domain.EmbedPluginView{Data: []byte(`"canary"`)}, nil },
+		"no JSON":       func() (domain.EmbedPluginView, error) { return domain.EmbedPluginView{Data: []byte(`canary`)}, nil },
+		"an odd status": func() (domain.EmbedPluginView, error) { return domain.EmbedPluginView{Status: "canary"}, nil },
+		"an unknown part": func() (domain.EmbedPluginView, error) {
+			return domain.EmbedPluginView{Blocks: []domain.UIBlock{{Type: "canary"}}}, nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newFixture(t)
+			require.NoError(t, f.registry.Register(careless{Driver: memstore.NewDriver("acme"), sanitize: sanitize}))
+
+			source := f.connector(t, "acme", `{}`)
+			f.record(t, domain.SourceConnector, source, domain.StatusOK, `{}`, nil)
+
+			view, shown := f.show(t, f.add(t, domain.Embed{Kind: "acme_overview", SourceID: source}))
+			assertPrivate(t, shown)
+			assert.Equal(t, "ok", view.Status)
+			assert.Nil(t, view.PluginData)
+			assert.Empty(t, view.Blocks)
+		})
+	}
+}
+
+// An embed whose plugin is gone shows nothing, and can still be turned off.
+func TestEmbedsWithoutTheirPlugin(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	source := f.connector(t, kindProxmox, `{}`)
+	f.record(t, domain.SourceConnector, source, domain.StatusOK, proxmoxPayload, nil)
+
+	embed := f.add(t, domain.Embed{Kind: embedProxmox, SourceID: source, Config: domain.EmbedConfig{ShowNames: true}})
+	assert.True(t, f.registry.Unregister("proxmox"))
+
+	view, shown := f.show(t, embed)
+	assertPrivate(t, shown, "pve1")
+	assert.Equal(t, "unknown", view.Status)
+
+	changed := embed
+	changed.Config.ShowNames = false
+	_, err := f.Update(t.Context(), domain.Client{}, f.actor, changed)
+	require.ErrorContains(t, err, "plugin")
+
+	embed.Enabled = false
+	embed, err = f.Update(t.Context(), domain.Client{}, f.actor, embed)
+	require.NoError(t, err)
+	assert.False(t, embed.Enabled)
+	assert.True(t, embed.Config.ShowNames)
+}
+
+// demanding is a later version of a plugin, whose embeds need something that nobody was asked for.
+type demanding struct{ *memstore.Driver }
+
+func (d demanding) Manifest() domain.PluginManifest {
+	manifest := d.Driver.Manifest()
+	manifest.EmbedSpecs[0].ConfigFields = []domain.PluginField{{Key: "zone", Label: "Zone", Type: domain.FieldString, Required: true}}
+
+	return manifest
+}
+
+func TestEmbedsOfAnotherVersionCanBeTurnedOff(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	require.NoError(t, f.registry.Register(memstore.NewDriver("acme")))
+
+	embed := f.add(t, domain.Embed{
+		Kind: "acme_overview", SourceID: f.connector(t, "acme", `{}`), Config: domain.EmbedConfig{ShowNames: true},
+	})
+
+	assert.True(t, f.registry.Unregister("acme"))
+	require.NoError(t, f.registry.Register(demanding{memstore.NewDriver("acme")}))
+
+	changed := embed
+	changed.Config.BadgeLabel = "New"
+	_, err := f.Update(t.Context(), domain.Client{}, f.actor, changed)
+	require.Error(t, err)
+
+	embed.Enabled = false
+	embed, err = f.Update(t.Context(), domain.Client{}, f.actor, embed)
+	require.NoError(t, err)
+	assert.False(t, embed.Enabled)
 }

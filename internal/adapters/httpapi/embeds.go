@@ -17,12 +17,13 @@ var embedsTag = []string{"Embeds"}
 
 // EmbedConfig is what an embed shows, and what it may give away.
 type EmbedConfig struct {
-	BadgeLabel     string `json:"badge_label,omitempty" maxLength:"60" doc:"The left side of the badge, instead of the usual one"`
-	GroupName      string `json:"group_name,omitempty" maxLength:"100" doc:"For bookmarks: the only group to show"`
-	QueryID        string `json:"query_id,omitempty" maxLength:"64" doc:"For grafana_metric, which needs it: the id of a query of the connector"`
-	ShowNames      bool   `json:"show_names,omitempty" doc:"For proxmox_overview: also show the nodes by name"`
-	ShowLinks      bool   `json:"show_links,omitempty" doc:"For bookmarks and bookmark_status: also show where they lead"`
-	ShowAlertNames bool   `json:"show_alert_names,omitempty" doc:"For grafana_alerts: also show the names of those that fire"`
+	BadgeLabel     string         `json:"badge_label,omitempty" maxLength:"60" doc:"The left side of the badge, instead of the usual one"`
+	GroupName      string         `json:"group_name,omitempty" maxLength:"100" doc:"For bookmarks: the only group to show"`
+	QueryID        string         `json:"query_id,omitempty" maxLength:"64" doc:"For the kinds that show one metric: its id in the config of the connector"`
+	ShowNames      bool           `json:"show_names,omitempty" doc:"For the kinds that have it: also show machines by name"`
+	ShowLinks      bool           `json:"show_links,omitempty" doc:"For bookmarks and bookmark_status: also show where they lead"`
+	ShowAlertNames bool           `json:"show_alert_names,omitempty" doc:"For the kinds that have it: also show the names of the alerts that fire"`
+	Fields         map[string]any `json:"fields,omitempty" doc:"The other config_fields of a kind that a plugin brings"`
 }
 
 // EmbedSettings replaces what an embed shows and who may frame it. Its kind stays.
@@ -53,7 +54,7 @@ func (r EmbedSettings) embed(id uuid.UUID, kind string) domain.Embed {
 
 // EmbedRequest is a new embed.
 type EmbedRequest struct {
-	Kind string `json:"kind" enum:"system_health,bookmarks,bookmark_status,proxmox_overview,tailscale_overview,grafana_alerts,grafana_metric,cliproxy_overview"`
+	Kind string `json:"kind" pattern:"^[a-z][a-z0-9_-]{1,31}$" patternDescription:"the name of a kind" doc:"system_health, bookmarks, bookmark_status, or one of the embed_specs of a plugin"`
 
 	EmbedSettings
 }
@@ -63,7 +64,7 @@ type EmbedBody struct {
 	ID             uuid.UUID   `json:"id" format:"uuid"`
 	Token          string      `json:"token" doc:"The embed is at /embed/{token}, and its badge at /badge/{token}.svg"`
 	Title          string      `json:"title"`
-	Kind           string      `json:"kind" enum:"system_health,bookmarks,bookmark_status,proxmox_overview,tailscale_overview,grafana_alerts,grafana_metric,cliproxy_overview"`
+	Kind           string      `json:"kind"`
 	SourceID       *uuid.UUID  `json:"source_id" format:"uuid" doc:"The bookmark or the connector it is about, which may be gone"`
 	Config         EmbedConfig `json:"config"`
 	AllowedOrigins []string    `json:"allowed_origins" nullable:"false"`

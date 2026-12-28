@@ -11,6 +11,34 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 )
 
+// Kinds as plugins bring them: one with names to show, one with one of several metrics, and one with
+// nothing to choose.
+const (
+	embedNodes   domain.EmbedKind = "nodes"
+	embedMetric  domain.EmbedKind = "metric"
+	embedDevices domain.EmbedKind = "devices"
+)
+
+func normalize(embed domain.Embed) (domain.Embed, error) {
+	spec, _ := domain.CoreEmbedSpec(embed.Kind)
+
+	switch embed.Kind {
+	case embedNodes:
+		spec = domain.EmbedSpec{Kind: embed.Kind, NeedsSource: true, ConfigFields: []domain.PluginField{
+			{Key: domain.EmbedFieldShowNames, Type: domain.FieldBoolean},
+			{Key: "limit", Type: domain.FieldNumber}, {Key: "zone", Type: domain.FieldString, Required: true},
+		}}
+	case embedMetric:
+		spec = domain.EmbedSpec{Kind: embed.Kind, NeedsSource: true, ConfigFields: []domain.PluginField{
+			{Key: domain.EmbedFieldQueryID, Type: domain.FieldString, Required: true},
+		}}
+	case embedDevices:
+		spec = domain.EmbedSpec{Kind: embed.Kind, NeedsSource: true}
+	}
+
+	return embed.Normalize(spec)
+}
+
 func TestNormalizeOrigin(t *testing.T) {
 	t.Parallel()
 
@@ -51,10 +79,10 @@ func TestEmbedNormalize(t *testing.T) {
 
 	source := uuid.New()
 
-	embed, err := domain.Embed{
+	embed, err := normalize(domain.Embed{
 		Kind: domain.EmbedBookmarks, Title: " Films ", Config: domain.EmbedConfig{BadgeLabel: " Up? ", GroupName: " Media "},
 		AllowedOrigins: []string{"https://b.example", "https://a.example", "https://B.example"},
-	}.Normalize()
+	})
 	require.NoError(t, err)
 	assert.Equal(t, "Films", embed.Title)
 	assert.Equal(t, domain.EmbedConfig{BadgeLabel: "Up?", GroupName: "Media"}, embed.Config)
@@ -73,19 +101,19 @@ func TestEmbedNormalize(t *testing.T) {
 		"source for health":      {Kind: domain.EmbedSystemHealth, Title: "x", SourceID: source},
 		"source for bookmarks":   {Kind: domain.EmbedBookmarks, Title: "x", SourceID: source},
 		"bookmark without one":   {Kind: domain.EmbedBookmarkStatus, Title: "x"},
-		"connector without one":  {Kind: domain.EmbedProxmox, Title: "x"},
-		"metric without a query": {Kind: domain.EmbedGrafanaMetric, Title: "x", SourceID: source},
+		"connector without one":  {Kind: embedNodes, Title: "x"},
+		"metric without a query": {Kind: embedMetric, Title: "x", SourceID: source},
 		"odd query": {
-			Kind: domain.EmbedGrafanaMetric, Title: "x", SourceID: source, Config: domain.EmbedConfig{QueryID: "sum(up)"},
+			Kind: embedMetric, Title: "x", SourceID: source, Config: domain.EmbedConfig{QueryID: "sum(up)"},
 		},
 		"names of a tailnet": {
-			Kind: domain.EmbedTailscale, Title: "x", SourceID: source, Config: domain.EmbedConfig{ShowNames: true},
+			Kind: embedDevices, Title: "x", SourceID: source, Config: domain.EmbedConfig{ShowNames: true},
 		},
 		"links of a cluster": {
-			Kind: domain.EmbedProxmox, Title: "x", SourceID: source, Config: domain.EmbedConfig{ShowLinks: true},
+			Kind: embedNodes, Title: "x", SourceID: source, Config: domain.EmbedConfig{ShowLinks: true},
 		},
 		"alert names of a metric": {
-			Kind: domain.EmbedGrafanaMetric, Title: "x", SourceID: source,
+			Kind: embedMetric, Title: "x", SourceID: source,
 			Config: domain.EmbedConfig{QueryID: "cpu", ShowAlertNames: true},
 		},
 		"group of a bookmark": {
@@ -103,7 +131,53 @@ func TestEmbedNormalize(t *testing.T) {
 	} {
 		var invalid *domain.InvalidError
 
-		_, err := bad.Normalize()
+		_, err := normalize(bad)
+		require.ErrorAs(t, err, &invalid, name)
+	}
+}
+
+func TestEmbedFieldsOfPlugins(t *testing.T) {
+	t.Parallel()
+
+	with := func(fields map[string]any) domain.Embed {
+		return domain.Embed{Kind: embedNodes, Title: "x", SourceID: uuid.New(), Config: domain.EmbedConfig{ShowNames: true, Fields: fields}}
+	}
+
+	embed, err := normalize(with(map[string]any{"zone": "north", "limit": 3.0}))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"zone": "north", "limit": 3.0}, embed.Config.Fields)
+	assert.False(t, embed.Config.IsZero())
+	assert.False(t, embed.Config.SameSource(domain.EmbedConfig{ShowNames: true}))
+
+	odd, err := normalize(with(map[string]any{"zone": "north\x00", "limit": 3}))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"zone": "north", "limit": 3.0}, odd.Config.Fields, "as the database gives it back")
+	assert.True(t, odd.Config.Equal(embed.Config))
+	assert.False(t, odd.Config.Equal(domain.EmbedConfig{Fields: odd.Config.Fields}))
+
+	grouped := domain.EmbedSpec{Kind: "grouped", NeedsSource: true, ConfigFields: []domain.PluginField{{
+		Key: domain.EmbedFieldGroupName, Type: domain.FieldSelect, Required: true, Options: []domain.FieldOption{{Value: "a", Label: "A"}},
+	}}}
+
+	for group, fits := range map[string]bool{"a": true, "b": false, "": false} {
+		_, err := domain.Embed{
+			Kind: "grouped", Title: "x", SourceID: uuid.New(), Config: domain.EmbedConfig{GroupName: group},
+		}.Normalize(grouped)
+		assert.Equal(t, fits, err == nil, group)
+	}
+
+	for name, fields := range map[string]map[string]any{
+		"none":                    nil,
+		"an empty one":            {"zone": ""},
+		"of the wrong type":       {"zone": 7.0},
+		"of two lines":            {"zone": "a\nb"},
+		"another of a wrong type": {"zone": "north", "limit": "3"},
+		"unknown":                 {"zone": "north", "secret": "x"},
+		"one with its own place":  {"zone": "north", "show_names": true},
+	} {
+		var invalid *domain.InvalidError
+
+		_, err := normalize(with(fields))
 		require.ErrorAs(t, err, &invalid, name)
 	}
 }

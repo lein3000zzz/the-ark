@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -121,7 +120,10 @@ type Series struct {
 
 // CleanReason makes what a server answered, or why it did not, fit to be stored and shown on
 // one line.
-func CleanReason(text string) string {
+func CleanReason(text string) string { return shorten(oneLine(text), maxReasonLength) }
+
+// oneLine is CleanReason for a text of any length.
+func oneLine(text string) string {
 	text = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
@@ -129,13 +131,8 @@ func CleanReason(text string) string {
 
 		return r
 	}, strings.ToValidUTF8(text, ""))
-	text = strings.Join(strings.Fields(text), " ")
 
-	if utf8.RuneCountInString(text) > maxReasonLength {
-		text = string([]rune(text)[:maxReasonLength]) + "…"
-	}
-
-	return text
+	return strings.Join(strings.Fields(text), " ")
 }
 
 func validInterval(seconds int) error {

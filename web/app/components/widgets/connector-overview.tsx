@@ -5,6 +5,7 @@ import type { ConnectorBody, SnapshotBody, WidgetBody } from '~/api/client'
 import { StateChip } from '~/components/state-chip'
 import { connectorPath, type ConnectorKind } from '~/lib/connector-page'
 import type { Summaries } from '~/lib/overview'
+import { pagePath } from '~/lib/plugins'
 import { pinOf } from '~/lib/widget-config'
 
 export interface OverviewWidgetProps {
@@ -41,7 +42,7 @@ export function ConnectorOverview({
     return (
       <div className="grid justify-items-start gap-3 text-sm text-muted-foreground">
         <p>{system} is not connected yet.</p>
-        <Link to={`/${kind}`} className="lein-button lein-button-small">
+        <Link to={pagePath(kind)} className="lein-button lein-button-small">
           Connect {system}
         </Link>
       </div>
@@ -97,8 +98,10 @@ export function ConnectorOverview({
 export function Counts({ counts }: { counts: { label: string; value: ReactNode }[] }) {
   return (
     <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-      {counts.map(({ label, value }) => (
-        <div key={label}>
+      {counts.map(({ label, value }, index) => (
+        // A plugin may use a label twice, and they come in their order.
+        // oxlint-disable-next-line react/no-array-index-key
+        <div key={`${label} ${index}`}>
           <dt className="text-xs text-muted-foreground">{label}</dt>
           <dd className="tabular-nums">{value}</dd>
         </div>

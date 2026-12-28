@@ -449,7 +449,7 @@ export function displayControls(kind: WidgetKind, display: Display): DisplayCont
 }
 
 /** The kind of connector that a widget is about, or nothing. */
-export const CONNECTOR_KINDS: Partial<Record<WidgetKind, ConnectorBody['kind']>> = {
+export const CONNECTOR_KINDS: Partial<Record<string, ConnectorBody['kind']>> = {
   proxmox_overview: 'proxmox',
   tailscale_overview: 'tailscale',
   grafana_alerts: 'grafana',

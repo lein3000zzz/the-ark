@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { data } from 'react-router'
 
 import { attempt } from '~/api/attempt'
-import { createBrowserClient, createServerClient, type ApiClient } from '~/api/client'
+import {
+  createBrowserClient,
+  createServerClient,
+  type ApiClient,
+  type EmbedView,
+} from '~/api/client'
 import { EmbedCard, EmbedMissing } from '~/components/embeds/embed-card'
 import { embedHeaders } from '~/lib/embed'
 import { mayStreamHere, watchEmbed, type EmbedAnswer } from '~/lib/watch-embed'
@@ -52,7 +57,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 export default function Embed({ loaderData, params }: Route.ComponentProps) {
   const { token } = params
-  const [view, setView] = useState(loaderData.view)
+  // What a plugin says may be anything that JSON can hold, which the types of a loader do not know.
+  const [view, setView] = useState(loaderData.view as EmbedView | null)
   const [gone, setGone] = useState(loaderData.gone)
   // Whether what is shown may be out of date.
   const [lost, setLost] = useState(false)
