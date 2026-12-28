@@ -48,7 +48,7 @@ type Connectors struct {
 	events   ports.EventPublisher
 	log      logging.Logger
 	now      func() time.Time
-	// background has the power actions, and the polls that follow them.
+	// background has the actions, and the polls that follow them.
 	background background
 }
 

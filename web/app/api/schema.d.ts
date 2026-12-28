@@ -396,6 +396,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connectors/{id}/cliproxy/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look after a CLIProxyAPI
+         * @description What changes something needs allow_management_actions in the connector's config. Every request that makes sense by itself goes into the audit log, also when it is refused. The connector is read again afterwards. Answers 424 when the proxy refuses or does not answer.
+         */
+        post: operations["manage-cliproxy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/{id}/cliproxy/error-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a CLIProxyAPI has written down about requests that failed
+         * @description There are none while the proxy writes down all requests. Answers 424 when the proxy refuses or does not answer.
+         */
+        get: operations["list-cliproxy-error-logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/{id}/cliproxy/error-logs/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One request that failed
+         * @description Read from the proxy each time, and not stored. Answers 424 when the proxy refuses or does not answer.
+         */
+        get: operations["get-cliproxy-error-log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connectors/{id}/cliproxy/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The log of a CLIProxyAPI
+         * @description Read from the proxy each time, and not stored. Answers 424 when the proxy refuses or does not answer.
+         */
+        get: operations["get-cliproxy-logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connectors/{id}/history": {
         parameters: {
             query?: never;
@@ -1026,6 +1106,66 @@ export interface components {
             /** Format: int64 */
             up: number;
         };
+        CLIProxyActionReport: {
+            /** @description The account it was about */
+            account?: string;
+            /** @enum {string} */
+            action: "refresh_quota" | "refresh_models" | "reset_cooldown" | "reset_quota" | "set_credential_status" | "verify_credential" | "refresh_credentials" | "set_switch";
+            /** @description What else there is to say */
+            message?: string;
+        };
+        CLIProxyActionRequest: {
+            /**
+             * @description All but refresh_quota and refresh_models need allow_management_actions in the connector's config
+             * @enum {string}
+             */
+            action: "refresh_quota" | "refresh_models" | "reset_cooldown" | "reset_quota" | "set_credential_status" | "verify_credential" | "refresh_credentials" | "set_switch";
+            /** @description The account. Needed for reset_cooldown and reset_quota. Without it, refresh_quota is about all of them */
+            auth_index?: string;
+            /** @description Whether to turn the account off, for set_credential_status */
+            disabled?: boolean;
+            /**
+             * @description The setting, for set_switch
+             * @enum {string}
+             */
+            key?: "switch_project" | "switch_preview_model" | "debug" | "request_log" | "logging_to_file" | "usage_statistics_enabled";
+            /** @description The file of the account, for set_credential_status and verify_credential. Either this or auth_index is enough */
+            name?: string;
+            /** @description The plugin that resets the quota, for reset_quota. The proxy finds one by itself if this is missing */
+            plugin_id?: string;
+            /** @description Whether to turn the setting on, for set_switch */
+            value?: boolean;
+        };
+        CLIProxyErrorLog: {
+            /** Format: date-time */
+            modified_at: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description In bytes
+             */
+            size: number;
+        };
+        CLIProxyErrorLogBody: {
+            name: string;
+            /** @description At most 256 KiB, with the credentials taken out */
+            text: string;
+            /** @description Whether the middle was left out */
+            truncated: boolean;
+        };
+        CLIProxyErrorLogList: {
+            files: components["schemas"]["CLIProxyErrorLog"][];
+        };
+        CLIProxyLogs: {
+            /** @description Whether the log did not go on from the cursor, so that this is the end of it instead */
+            cursor_reset: boolean;
+            /** @description The oldest first, with the credentials taken out */
+            lines: string[];
+            /** @description Whether the proxy writes its log to a file. Without that there is nothing to read */
+            logging_to_file: boolean;
+            /** @description Where to go on from. Empty if this version of the proxy cannot do that */
+            next_cursor: string;
+        };
         CLIProxyQuotaView: {
             provider: string;
             /** Format: double */
@@ -1093,7 +1233,7 @@ export interface components {
             snapshot?: components["schemas"]["SnapshotBody"];
         };
         ConnectorRequest: {
-            /** @description Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify */
+            /** @description Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions */
             config?: {
                 [key: string]: unknown;
             };
@@ -1113,7 +1253,7 @@ export interface components {
             };
         };
         ConnectorSettings: {
-            /** @description Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify */
+            /** @description Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions */
             config?: {
                 [key: string]: unknown;
             };
@@ -3174,6 +3314,293 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "manage-cliproxy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIProxyActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIProxyActionReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-cliproxy-error-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIProxyErrorLogList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-cliproxy-error-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIProxyErrorLogBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-cliproxy-logs": {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of an earlier answer. Without it, the end of the log is read */
+                cursor?: string;
+                /** @description How many lines to read */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIProxyLogs"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Failed Dependency */
+            424: {
                 headers: {
                     [name: string]: unknown;
                 };

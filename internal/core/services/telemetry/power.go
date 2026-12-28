@@ -15,9 +15,9 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
 )
 
-// followUps is how long to wait before each of the polls after a power action. The first shows
-// that something was done. The others catch the outcome: a task takes a while, and Proxmox
-// itself looks at its guests only every 10 seconds.
+// followUps is how long to wait before each of the polls after an action. The first shows that
+// something was done. The others catch the outcome: a task takes a while, and Proxmox itself looks
+// at its guests only every 10 seconds.
 var followUps = []time.Duration{0, 4 * time.Second, 8 * time.Second}
 
 // errStopping is for a command that the end of the server has cut off.
@@ -46,7 +46,7 @@ func (s *Connectors) Power(
 	attempt := attempt{command: command}
 	err := s.power(running, id, &attempt)
 
-	s.auditPower(ctx, domain.AuditFrom(client, &actor, domain.AuditProxmoxPower+string(command.Action)).
+	s.auditDone(ctx, domain.AuditFrom(client, &actor, domain.AuditProxmoxPower+string(command.Action)).
 		On(domain.TargetConnector, id.String()).
 		With(attempt.details(id, err)))
 
@@ -153,9 +153,9 @@ func (a *attempt) details(id uuid.UUID, err error) map[string]any {
 	return details
 }
 
-// auditPower records what has happened already. If that fails it must not look as if nothing had
+// auditDone records what has happened already. If that fails it must not look as if nothing had
 // been done, which would invite another try, so the log gets the entry instead.
-func (s *Connectors) auditPower(ctx context.Context, entry domain.AuditEntry) {
+func (s *Connectors) auditDone(ctx context.Context, entry domain.AuditEntry) {
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
 
@@ -213,12 +213,12 @@ func (b *background) stop() {
 	b.group.Wait()
 }
 
-// Close cuts off power actions and the polls that follow them, and waits until the audit log has
+// Close cuts off the actions and the polls that follow them, and waits until the audit log has
 // what became of them. They need the database.
 func (s *Connectors) Close() { s.background.stop() }
 
 // follow polls a connector in the background, now and again a little later, so that the pages
-// that are open see what a power action did.
+// that are open see what an action did.
 func (s *Connectors) follow(ctx context.Context, id uuid.UUID) {
 	ctx, leave, ok := s.background.enter(context.WithoutCancel(ctx))
 	if !ok {
@@ -242,7 +242,7 @@ func (s *Connectors) follow(ctx context.Context, id uuid.UUID) {
 			case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrChanged):
 				return
 			default:
-				s.log.Error(ctx, "poll after a power action failed", "connector_id", id.String(), logging.Err(err))
+				s.log.Error(ctx, "poll after an action failed", "connector_id", id.String(), logging.Err(err))
 			}
 		}
 	}()

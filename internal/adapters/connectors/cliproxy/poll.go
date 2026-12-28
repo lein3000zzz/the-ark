@@ -34,6 +34,12 @@ const (
 	partUsage    = "usage"
 	partKeys     = "api_keys"
 	partQuotas   = "quotas"
+	partModels   = "models"
+	partPlugins  = "plugins"
+
+	// maxSnapshot is from which size on, in bytes, models are left out of a snapshot. One of them is
+	// stored with every poll.
+	maxSnapshot = 700 * 1024
 )
 
 // answers is everything the proxy said. A nil is what this version of it does not have.
@@ -43,7 +49,11 @@ type answers struct {
 	inFlight   *apiInFlight
 	stats      *statistics
 	keys       *keyCounts
-	quotas     map[string]fetchedQuota
+	plugins    *apiPlugins
+	quotas     map[quotaSource]fetchedQuota
+	models     catalog
+	switches   map[domain.ProxySwitch]*bool
+	latest     string
 	notes      []note
 }
 
@@ -55,38 +65,14 @@ type apiInFlight struct {
 
 // Poll reads the accounts, and then whatever else this version of the proxy says.
 func (d *Driver) Poll(ctx context.Context, cfg, secret json.RawMessage) (ports.PollResult, error) {
-	s, err := d.open(cfg, secret)
+	s, list, err := d.begin(ctx, cfg, secret)
 	if err != nil {
 		return ports.PollResult{}, err
 	}
 
-	if until, paused := d.refused.get(s); paused {
-		return ports.PollResult{}, fmt.Errorf("the management key was not accepted. It is tried again at %s UTC, as the proxy "+
-			"shuts out an address after five wrong ones: enter the right one, or test the connection to try now",
-			until.UTC().Format("15:04"))
-	}
-
-	var (
-		given answers
-		list  struct {
-			Files *[]authFile `json:"files"`
-		}
-	)
-
-	version, latency, err := d.first(ctx, s, managementPath+"/auth-files", &list)
-
-	var failure *rest.StatusError
-
-	switch {
-	case errors.As(err, &failure) && failure.Code >= http.StatusInternalServerError:
-		// It is there, and the rest of it may well work.
-		given.notes = append(given.notes, note{Part: partAccounts, Message: s.explain(err)})
-	case err != nil:
-		return ports.PollResult{}, err
-	case list.Files == nil:
-		return ports.PollResult{}, errNotProxy
-	default:
-		given.files, given.filesKnown = *list.Files, true
+	given := answers{files: list.files, filesKnown: list.known}
+	if list.failure != nil {
+		given.notes = append(given.notes, note{Part: partAccounts, Message: s.explain(list.failure)})
 	}
 
 	if err := d.collect(ctx, s, &given); err != nil {
@@ -98,41 +84,64 @@ func (d *Driver) Poll(ctx context.Context, cfg, secret json.RawMessage) (ports.P
 	}
 
 	if !given.filesKnown && given.inFlight == nil && given.stats == nil && given.keys == nil {
-		return ports.PollResult{}, fmt.Errorf("list accounts: %w", err)
+		return ports.PollResult{}, fmt.Errorf("list accounts: %w", list.failure)
 	}
 
 	found := s.read(given)
-	found.Summary.Version = version
+	found.Summary.setVersions(list.version, given.latest)
 
 	// Before anything is left out, which may be what is wrong.
 	status, reason := assess(found)
 	found.Accounts = found.Accounts[:min(len(found.Accounts), maxAccounts)]
 	found.Quotas = found.Quotas[:min(len(found.Quotas), maxQuotas)]
 
-	raw, err := json.Marshal(found)
+	raw, err := found.encode()
 	if err != nil {
-		return ports.PollResult{}, fmt.Errorf("encode snapshot: %w", err)
+		return ports.PollResult{}, err
 	}
 
 	return ports.PollResult{
-		Status: status, Reason: reason, LatencyMS: latency, Payload: raw, Samples: samples(found),
+		Status: status, Reason: reason, LatencyMS: list.latency, Payload: raw, Samples: samples(found),
 	}, nil
 }
 
-// optional asks for something that a version of the proxy may not have, which is nil then.
-func optional[T any](ctx context.Context, s *session, path string) (*T, error) {
-	var answer T
-
-	err := s.get(ctx, path, &answer)
-
-	switch {
-	case rest.IsStatus(err, http.StatusNotFound):
-		return nil, nil
-	case err != nil:
-		return nil, err
-	default:
-		return &answer, nil
+// encode writes the snapshot, and leaves out the last of the models if it would be too large.
+func (p payload) encode() (json.RawMessage, error) {
+	for _, one := range p.Accounts {
+		one.Models = one.Models[:min(len(one.Models), maxModelCooldowns)]
 	}
+
+	all := len(p.Models)
+	p.Models = p.Models[:min(all, maxCatalog)]
+
+	for {
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return nil, fmt.Errorf("encode snapshot: %w", err)
+		}
+
+		if len(raw) <= maxSnapshot || len(p.Models) == 0 {
+			return raw, nil
+		}
+
+		p.Models = p.Models[:len(p.Models)/2]
+	}
+}
+
+// optional asks for something that a version of the proxy may not have, or have in another place. It
+// is nil if it is in none of them.
+func optional[T any](ctx context.Context, s *session, paths ...string) (*T, error) {
+	for _, path := range paths {
+		var answer T
+
+		if err := s.get(ctx, path, &answer); err == nil {
+			return &answer, nil
+		} else if !rest.IsStatus(err, http.StatusNotFound) {
+			return nil, err
+		}
+	}
+
+	return nil, nil
 }
 
 // collect asks for the rest at once. Its error is a key that was refused after all.
@@ -141,22 +150,29 @@ func (d *Driver) collect(ctx context.Context, s *session, given *answers) error 
 	defer cancel()
 
 	var (
-		group                          sync.WaitGroup
-		inFlightErr, statsErr, keysErr error
+		group                                      sync.WaitGroup
+		inFlightErr, statsErr, keysErr, pluginsErr error
 	)
 
 	group.Go(func() {
 		given.inFlight, inFlightErr = optional[apiInFlight](ctx, s, newManagementPath+"/observability/requests/in-flight")
 	})
 	group.Go(func() { given.stats, statsErr = optional[statistics](ctx, s, managementPath+"/usage") })
-	group.Go(func() { given.keys, keysErr = optional[keyCounts](ctx, s, managementPath+"/api-key-usage") })
-	group.Go(func() { given.quotas = d.fetchQuotas(ctx, s, given.files) })
+	group.Go(func() { given.keys, keysErr = s.fetchKeyCounts(ctx) })
+	group.Go(func() {
+		// The plugins say who can be asked about the quotas.
+		given.plugins, pluginsErr = s.fetchPlugins(ctx)
+		given.quotas = d.fetchQuotas(ctx, s, given.files, given.plugins.list())
+	})
+	group.Go(func() { given.models = d.fetchModels(ctx, s, given.files) })
+	group.Go(func() { given.switches = s.fetchSwitches(ctx) })
+	group.Go(func() { given.latest = d.fetchLatest(ctx, s) })
 	group.Wait()
 
 	for _, part := range []struct {
 		name string
 		err  error
-	}{{partInFlight, inFlightErr}, {partUsage, statsErr}, {partKeys, keysErr}} {
+	}{{partInFlight, inFlightErr}, {partUsage, statsErr}, {partKeys, keysErr}, {partPlugins, pluginsErr}} {
 		if rest.IsStatus(part.err, http.StatusUnauthorized) {
 			return fmt.Errorf("the management key was not accepted: %w", part.err)
 		}
@@ -164,6 +180,12 @@ func (d *Driver) collect(ctx context.Context, s *session, given *answers) error 
 		if part.err != nil {
 			given.notes = append(given.notes, note{Part: part.name, Message: s.explain(part.err)})
 		}
+	}
+
+	if given.models.failures > 0 {
+		given.notes = append(given.notes, note{
+			Part: partModels, Message: fmt.Sprintf("no answer about %s: %s", rest.Count(given.models.failures, "account"), given.models.failure),
+		})
 	}
 
 	return nil
@@ -177,40 +199,47 @@ func (s *session) explain(err error) string {
 	return s.hider.clean(err.Error())
 }
 
-// read turns the answers into a snapshot. Before that it learns every key in them, as an error of
-// one part may quote a key from another.
-func (s *session) read(given answers) payload {
-	var keys []string
+// learn takes note of every key in the answers, as an error of one part may quote a key from another.
+func (s *session) learn(files []authFile, stats *statistics, counts *keyCounts) {
+	var (
+		keys []string
+		// Some systems want a key, but not a certain one, and are then given their own name for it.
+		providers = providersOf(files)
+	)
 
-	for _, file := range given.files {
+	for _, file := range files {
 		keys = append(keys, file.ownKey())
 	}
 
-	keys = append(keys, given.stats.secrets(providersOf(given.files))...)
+	keys = append(keys, stats.secrets(providersOf(files))...)
 
-	if given.keys != nil {
-		keys = append(keys, given.keys.secrets()...)
-	}
+	if counts != nil {
+		keys = append(keys, counts.secrets()...)
 
-	// Some systems want a key, but not a certain one, and are then given their own name for it.
-	providers := providersOf(given.files)
-
-	if given.keys != nil {
-		for provider := range *given.keys {
+		for provider := range *counts {
 			providers[strings.ToLower(provider)] = true
 		}
 	}
 
 	s.hider = s.hider.with(slices.DeleteFunc(keys, func(key string) bool { return providers[strings.ToLower(key)] }))
+}
 
-	found := payload{Usage: s.readUsage(given.files, given.filesKnown, given.stats, given.keys), Notes: []note{}}
+// read turns the answers into a snapshot.
+func (s *session) read(given answers) payload {
+	s.learn(given.files, given.stats, given.keys)
+
+	found := payload{
+		Usage: s.readUsage(given.files, given.filesKnown, given.stats, given.keys), Notes: []note{},
+		Plugins: s.readPlugins(given.plugins.list()), Switches: given.switches,
+		Capabilities: capabilities{AllowManagementActions: s.config.AllowManagementActions},
+	}
 
 	for _, one := range given.notes {
 		found.Notes = append(found.Notes, note{Part: one.Part, Message: s.hider.clean(one.Message)})
 	}
 
 	accounts := s.readAccounts(given.files)
-	quotas, failure := s.readQuotas(given.files, accounts, given.quotas)
+	quotas, failure := s.readQuotas(given.files, accounts, given.plugins.list(), given.quotas)
 
 	if failure != "" {
 		found.Notes = append(found.Notes, note{Part: partQuotas, Message: failure})
@@ -220,7 +249,11 @@ func (s *session) read(given answers) payload {
 		found.Summary.count(accounts)
 	}
 
+	found.Models = s.readModels(given.files, accounts, given.models)
+	found.Summary.countModels(accounts, found.Models)
+
 	slices.SortStableFunc(accounts, compareAccounts)
+
 	found.Accounts = accounts
 	found.Summary.LowestQuotas = lowest(quotas)
 	found.Quotas = quotas
@@ -354,7 +387,8 @@ func samples(found payload) []domain.MetricSample {
 	return all
 }
 
-// SearchItems lists the accounts, and the models that are used the most.
+// SearchItems lists the accounts and the models, those that are used the most even if no account is
+// known to serve them.
 func (d *Driver) SearchItems(snapshot json.RawMessage, connector domain.Connector) []domain.SearchItem {
 	var known payload
 	if err := json.Unmarshal(snapshot, &known); err != nil {
@@ -362,7 +396,8 @@ func (d *Driver) SearchItems(snapshot json.RawMessage, connector domain.Connecto
 	}
 
 	page := "/cliproxy?connector=" + connector.ID.String()
-	items := make([]domain.SearchItem, 0, len(known.Accounts)+topModels)
+	items := make([]domain.SearchItem, 0, len(known.Accounts)+len(known.Models)+topModels)
+	listed := make(map[string]bool, len(known.Models))
 
 	for _, one := range known.Accounts {
 		items = append(items, domain.SearchItem{
@@ -374,7 +409,23 @@ func (d *Driver) SearchItems(snapshot json.RawMessage, connector domain.Connecto
 		})
 	}
 
+	for _, one := range known.Models {
+		listed[strings.ToLower(one.ID)] = true
+
+		items = append(items, domain.SearchItem{
+			Kind:     "model",
+			Title:    one.ID,
+			Subtitle: one.describe() + " · " + connector.Name,
+			URL:      page + "&tab=models&q=" + url.QueryEscape(one.ID),
+			Keywords: append([]string{"cliproxy", one.DisplayName, one.OwnedBy}, one.Providers...),
+		})
+	}
+
 	for _, one := range known.Usage.Models[:min(len(known.Usage.Models), topModels)] {
+		if listed[strings.ToLower(one.Model)] {
+			continue
+		}
+
 		items = append(items, domain.SearchItem{
 			Kind:     "model",
 			Title:    one.Model,
@@ -385,4 +436,16 @@ func (d *Driver) SearchItems(snapshot json.RawMessage, connector domain.Connecto
 	}
 
 	return items
+}
+
+// describe says how many accounts a request for the model could go to.
+func (m model) describe() string {
+	switch {
+	case m.AccountsTotal == 0:
+		return "excluded"
+	case m.AvailableCount == 0 && len(m.CoolingDown) > 0:
+		return "cooling down"
+	default:
+		return fmt.Sprintf("%d of %s available", m.AvailableCount, rest.Count(m.AccountsTotal, "account"))
+	}
 }

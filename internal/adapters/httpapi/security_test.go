@@ -574,11 +574,16 @@ func TestEverythingElseNeedsASession(t *testing.T) {
 		}
 	}
 
-	assert.Greater(t, protected, 45)
+	assert.Greater(t, protected, 49)
 
 	for _, name := range []string{"get /status", "post /check", "post /apply", "patch /settings"} {
 		method, path, _ := strings.Cut(name, " ")
 		assert.Contains(t, document.Paths["/api/v1/updates"+path], method, "the updates are looked at as well")
+	}
+
+	for _, name := range []string{"post /action", "get /logs", "get /error-logs", "get /error-logs/{name}"} {
+		method, path, _ := strings.Cut(name, " ")
+		assert.Contains(t, document.Paths["/api/v1/connectors/{id}/cliproxy"+path], method, "and what looks after a proxy")
 	}
 
 	assert.Empty(t, a.updater.asked)

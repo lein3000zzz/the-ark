@@ -135,6 +135,8 @@ func (h *handlers) fail(ctx context.Context, err error) huma.StatusError {
 		return huma.Error409Conflict(sentence(domain.ErrNotRead.Error()))
 	case errors.Is(err, domain.ErrPowerOff):
 		return huma.Error403Forbidden(sentence(domain.ErrPowerOff.Error()))
+	case errors.Is(err, domain.ErrManageOff):
+		return huma.Error403Forbidden(sentence(domain.ErrManageOff.Error()))
 	case errors.Is(err, domain.ErrConnectorOff):
 		return huma.Error403Forbidden(sentence(domain.ErrConnectorOff.Error()))
 	case errors.Is(err, domain.ErrNoUpdater):

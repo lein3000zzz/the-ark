@@ -139,6 +139,7 @@ func registerRoutes(mux *http.ServeMux, opts Options, log logging.Logger) huma.A
 	h.registerPublicEmbeds()
 	h.registerConnectors()
 	h.registerPower()
+	h.registerCLIProxy()
 	h.registerLive()
 	h.registerUpdates()
 

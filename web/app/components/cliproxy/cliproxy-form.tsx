@@ -11,6 +11,7 @@ export const CLIPROXY_FORM: ConnectorForm = {
     config: {
       base_url: textOf(form, 'base_url').trim(),
       tls_skip_verify: form.has('tls_skip_verify'),
+      allow_management_actions: form.has('allow_management_actions'),
     },
     secret: { management_key: textOf(form, 'management_key').trim() },
   }),
@@ -50,6 +51,12 @@ function CLIProxyFields({ connector }: { connector: ConnectorBody | null }) {
         name="tls_skip_verify"
         defaultChecked={config.tls_skip_verify === true}
         hint="Anyone between here and there could then read the key, which may change everything about the proxy."
+      />
+      <SwitchField
+        label="Allow management actions"
+        name="allow_management_actions"
+        defaultChecked={config.allow_management_actions === true}
+        hint="Lets this dashboard turn accounts on and off, reset quotas and cooldowns, renew tokens and change settings of the proxy. Each of these goes into the audit log. Without it, the dashboard only reads."
       />
     </>
   )

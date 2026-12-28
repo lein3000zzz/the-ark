@@ -43,6 +43,8 @@ const (
 	AuditUpdateNotices       = "settings.updates.updated"
 	// AuditProxmoxPower is followed by the action, as in proxmox.power.stop.
 	AuditProxmoxPower = "proxmox.power."
+	// AuditCLIProxyAction is too, as in cliproxy.action.reset_quota.
+	AuditCLIProxyAction = "cliproxy.action."
 )
 
 // What an entry can be about.

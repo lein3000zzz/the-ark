@@ -2,6 +2,7 @@ package cliproxy
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"net/url"
 	"slices"
@@ -56,6 +57,10 @@ type keyCounts map[string]map[string]struct {
 	Success        int64    `json:"success"`
 	Failed         int64    `json:"failed"`
 	RecentRequests []bucket `json:"recent_requests"`
+}
+
+func (s *session) fetchKeyCounts(ctx context.Context) (*keyCounts, error) {
+	return optional[keyCounts](ctx, s, managementPath+"/api-key-usage", newManagementPath+"/observability/usage/api-keys")
 }
 
 // secrets are the keys in there, none of which may be stored.

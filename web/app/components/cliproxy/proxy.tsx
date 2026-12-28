@@ -1,16 +1,41 @@
+import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-import type { ConnectorBody, SnapshotBody } from '~/api/client'
+import {
+  CONNECTOR_TIMEOUT_MS,
+  createBrowserClient,
+  type ConnectorBody,
+  type SnapshotBody,
+} from '~/api/client'
 import { HistoryPanel, type Metric } from '~/components/connectors/history-panel'
 import { Notes, NothingYet, Trouble } from '~/components/connectors/notices'
+import { MessageNotice, type Message } from '~/components/form'
 import { StatCards } from '~/components/stat-cards'
-import { cliproxyPayload, type CLIProxyPayload, type CLIProxySummary } from '~/lib/cliproxy'
+import { Tabs } from '~/components/tabs'
+import {
+  cliproxyPayload,
+  tabOf,
+  whyReadOnly,
+  type CLIProxyAction,
+  type CLIProxyPayload,
+  type CLIProxySummary,
+  type ProxyTab,
+} from '~/lib/cliproxy'
+import { refreshQuota, type Intent, type ProxyActions } from '~/lib/cliproxy-actions'
 import { formatLatency } from '~/lib/health'
 import { formatAmount, formatCount, formatPercent, formatSince } from '~/lib/units'
+import { useApi } from '~/lib/use-api'
 import { useNow } from '~/lib/use-now'
 
 import { Accounts } from './accounts'
+import { ActionButton } from './action-button'
+import { ActionDialog } from './action-dialog'
+import { ErrorLogs, Logs } from './logs'
+import { Models } from './models'
+import { Plugins } from './plugins'
 import { Quotas } from './quotas'
+import { Switches } from './switches'
 import { Usage } from './usage'
 
 const PARTS = {
@@ -19,7 +44,16 @@ const PARTS = {
   usage: 'Usage',
   api_keys: 'API keys',
   quotas: 'Quotas',
+  models: 'Models',
+  plugins: 'Plugins',
 }
+
+const TABS: { id: ProxyTab; title: string }[] = [
+  { id: 'quotas', title: 'Quotas & Limits' },
+  { id: 'models', title: 'Models' },
+  { id: 'accounts', title: 'Accounts & Plugins' },
+  { id: 'logs', title: 'Logs & Config' },
+]
 
 /** The metrics there are, which depends on the version of the proxy. */
 function metricsOf(summary: CLIProxySummary): Metric[] {
@@ -84,6 +118,67 @@ function metricsOf(summary: CLIProxySummary): Metric[] {
   ]
 }
 
+/** Does things with a proxy, one at a time, and says how they went. */
+function useActions(connector: string, readOnly: string | null) {
+  const { run } = useApi()
+  const [running, setRunning] = useState<CLIProxyAction | null>(null)
+  const [asked, setAsked] = useState<Intent | null>(null)
+  const [message, setMessage] = useState<Message | null>(null)
+
+  /** Returns how it went, or nothing if it was not even tried. */
+  async function perform({ body, label, about, done }: Intent): Promise<Message | null> {
+    setMessage(null)
+    setRunning(body)
+
+    const outcome = await run(() =>
+      createBrowserClient(CONNECTOR_TIMEOUT_MS).POST('/api/v1/connectors/{id}/cliproxy/action', {
+        params: { path: { id: connector } },
+        body,
+      }),
+    )
+
+    setRunning(null)
+
+    if (!outcome) {
+      return null
+    }
+
+    const what = about ? `${label}, ${about}` : label
+
+    if (outcome.ok) {
+      return { kind: 'done', text: `${what}: ${outcome.data.message ?? done}` }
+    }
+
+    const why =
+      outcome.status === 0
+        ? 'There was no answer. It may have been done all the same: look at the proxy before you try again.'
+        : outcome.message
+
+    return { kind: 'failed', text: `${what}: ${why}` }
+  }
+
+  const actions: ProxyActions = {
+    readOnly,
+    running,
+    async act(intent) {
+      if (intent.question) {
+        setMessage(null)
+        setAsked(intent)
+
+        return false
+      }
+
+      const result = await perform(intent)
+
+      setMessage(result)
+
+      return result?.kind === 'done'
+    },
+  }
+
+  return { actions, asked, message, perform, setAsked, setMessage }
+}
+
 /** Everything about one proxy. The links of the search name an account or a model in it. */
 export function Proxy({
   connector,
@@ -92,15 +187,34 @@ export function Proxy({
   connector: ConnectorBody
   snapshot: SnapshotBody
 }) {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const now = useNow(snapshot.recorded_at)
   const payload = cliproxyPayload(snapshot.payload)
+  const { actions, asked, message, perform, setAsked, setMessage } = useActions(
+    connector.id,
+    whyReadOnly(connector),
+  )
 
   if (!payload) {
     return <NothingYet />
   }
 
-  const { summary, quotas, accounts, usage, notes } = payload
+  const { summary, quotas, accounts, models, plugins, switches, usage, notes } = payload
+  const tab = tabOf(params)
+
+  /** What is in the address goes on without asking the server for the same page again. */
+  function changeParams(change: (next: URLSearchParams) => void) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+
+        change(next)
+
+        return next
+      },
+      { replace: true, preventScrollReset: true, defaultShouldRevalidate: false },
+    )
+  }
 
   return (
     <>
@@ -111,20 +225,104 @@ export function Proxy({
         reachable={connector.last_status !== 'error'}
         latency={snapshot.latency_ms}
         now={now}
+        actions={actions}
       />
-      <Quotas quotas={quotas} now={now} />
-      <Accounts
-        accounts={accounts}
-        total={summary.accounts_total}
-        now={now}
-        focused={params.get('account')}
-      />
-      <HistoryPanel
-        connector={connector.id}
-        metrics={metricsOf(summary)}
-        readAt={connector.last_polled_at ?? undefined}
-      />
-      <Usage usage={usage} focused={params.get('model')} />
+      <MessageNotice message={message} />
+      <Tabs
+        label="Parts of the proxy"
+        tabs={TABS}
+        selected={tab}
+        onSelect={(id) => {
+          setMessage(null)
+          changeParams((next) => {
+            next.set('tab', id)
+
+            // What a link led to is on another tab.
+            for (const name of ['account', 'model', 'q']) {
+              next.delete(name)
+            }
+          })
+        }}
+      >
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+          {tab === 'quotas' && (
+            <>
+              <Quotas
+                accounts={accounts}
+                quotas={quotas}
+                plugins={plugins}
+                actions={actions}
+                now={now}
+              />
+              <HistoryPanel
+                connector={connector.id}
+                metrics={metricsOf(summary)}
+                readAt={connector.last_polled_at ?? undefined}
+              />
+              <Usage usage={usage} focused={params.get('model')} />
+            </>
+          )}
+          {tab === 'models' && (
+            <Models
+              models={models}
+              total={summary.models_total}
+              accounts={accounts}
+              actions={actions}
+              now={now}
+              linked={params.get('q') ?? ''}
+              onFilter={() => {
+                if (params.has('q')) {
+                  changeParams((next) => next.delete('q'))
+                }
+              }}
+            />
+          )}
+          {tab === 'accounts' && (
+            <>
+              <Accounts
+                accounts={accounts}
+                total={summary.accounts_total}
+                models={models}
+                actions={actions}
+                now={now}
+                focused={params.get('account')}
+              />
+              <Plugins plugins={plugins} />
+            </>
+          )}
+          {tab === 'logs' && (
+            <>
+              <Switches switches={switches} actions={actions} />
+              {/* There is a log to read once the setting for it is on. */}
+              <Logs key={`log ${switches.logging_to_file}`} connector={connector.id} />
+              <ErrorLogs
+                key={`errors ${switches.request_log}`}
+                connector={connector.id}
+                all={switches.request_log === true}
+              />
+            </>
+          )}
+        </div>
+      </Tabs>
+      {asked && (
+        <ActionDialog
+          key={JSON.stringify(asked.body)}
+          intent={asked}
+          onClose={() => setAsked((open) => (open === asked ? null : open))}
+          onConfirm={async () => {
+            const result = await perform(asked)
+
+            // Closing the dialog did not take the command back, so the page says it too.
+            setMessage(result)
+
+            if (result?.kind === 'done') {
+              setAsked((open) => (open === asked ? null : open))
+            }
+
+            return result
+          }}
+        />
+      )}
     </>
   )
 }
@@ -134,11 +332,12 @@ interface SummaryProps {
   reachable: boolean
   latency: number | null
   now: number
+  actions: ProxyActions
 }
 
 const amount = (value: number | null) => (value === null ? null : formatAmount(value))
 
-function Summary({ payload, reachable, latency, now }: SummaryProps) {
+function Summary({ payload, reachable, latency, now, actions }: SummaryProps) {
   const { summary, usage, in_flight } = payload
   const { accounts_total, accounts_healthy, accounts_cooldown, accounts_error } = summary
   const oldest = in_flight?.oldest_started_at ?? null
@@ -146,22 +345,30 @@ function Summary({ payload, reachable, latency, now }: SummaryProps) {
 
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-4" aria-label="Summary">
-      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span
-          className={`lein-chip ${
-            reachable ? 'lein-chip-strong lein-chip-live' : 'border-destructive text-destructive'
-          }`}
-        >
-          {reachable ? 'Reachable' : 'Not reachable'}
-        </span>
-        {reachable && latency !== null && <span>answers in {formatLatency(latency)}</span>}
-        {summary.version && <span>CLIProxyAPI {summary.version}</span>}
-        {Object.entries(in_flight?.by_provider ?? {}).map(([provider, number]) => (
-          <span key={provider} className="lein-chip">
-            {provider}: {number} in flight
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span
+            className={`lein-chip ${
+              reachable ? 'lein-chip-strong lein-chip-live' : 'border-destructive text-destructive'
+            }`}
+          >
+            {reachable ? 'Reachable' : 'Not reachable'}
           </span>
-        ))}
-      </p>
+          {reachable && latency !== null && <span>answers in {formatLatency(latency)}</span>}
+          {summary.version && <span className="lein-chip">CLIProxyAPI {summary.version}</span>}
+          {summary.update_available && (
+            <span className="lein-chip lein-chip-strong">
+              Update to {summary.latest_version} available
+            </span>
+          )}
+          {Object.entries(in_flight?.by_provider ?? {}).map(([provider, number]) => (
+            <span key={provider} className="lein-chip">
+              {provider}: {number} in flight
+            </span>
+          ))}
+        </p>
+        <ActionButton actions={actions} intent={refreshQuota()} icon={RefreshCw} />
+      </div>
       <StatCards
         label="CLIProxy"
         stats={[
