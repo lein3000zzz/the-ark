@@ -23,14 +23,13 @@ export function Layout({ children }: { children: ReactNode }) {
   const [chosen, setChosen] = useState<Appearance | null>(null)
   const look: DocumentLook = {
     ...DEFAULT_APPEARANCE,
-    accent: null,
     surface: null,
     ...data?.look,
     ...chosen,
   }
-  const { theme, palette } = look
+  const { theme, palette, accent } = look
   const appearance = {
-    appearance: { theme, palette },
+    appearance: { theme, palette, accent },
     choose(next: Appearance) {
       document.cookie = serializeAppearance(next, window.location.protocol === 'https:')
       setChosen(next)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -218,6 +219,10 @@ func (m *Store) CreateWidget(_ context.Context, widget domain.Widget) (domain.Wi
 		return domain.Widget{}, errDuplicate
 	}
 
+	if err := checkPlace(widget); err != nil {
+		return domain.Widget{}, err
+	}
+
 	widget.CreatedAt = time.Now()
 	widget.UpdatedAt = widget.CreatedAt
 	m.s.widgets[widget.ID] = widget
@@ -225,7 +230,12 @@ func (m *Store) CreateWidget(_ context.Context, widget domain.Widget) (domain.Wi
 	return widget, nil
 }
 
-// UpdateWidget replaces everything but the kind and the position.
+// checkPlace does what the constraints of the database do.
+func checkPlace(widget domain.Widget) error {
+	return errors.Join(widget.Rect().Validate(), domain.ValidateColSpan(widget.ColSpan))
+}
+
+// UpdateWidget replaces the title and the config.
 func (m *Store) UpdateWidget(_ context.Context, widget domain.Widget) (domain.Widget, error) {
 	defer m.lock()()
 
@@ -234,7 +244,7 @@ func (m *Store) UpdateWidget(_ context.Context, widget domain.Widget) (domain.Wi
 		return domain.Widget{}, err
 	}
 
-	saved.Title, saved.Config, saved.ColSpan = widget.Title, widget.Config, widget.ColSpan
+	saved.Title, saved.Config = widget.Title, widget.Config
 	saved.UpdatedAt = time.Now()
 	m.s.widgets[saved.ID] = saved
 
@@ -242,16 +252,21 @@ func (m *Store) UpdateWidget(_ context.Context, widget domain.Widget) (domain.Wi
 }
 
 // PlaceWidget moves and resizes a widget.
-func (m *Store) PlaceWidget(_ context.Context, id uuid.UUID, colSpan, position int) error {
+func (m *Store) PlaceWidget(_ context.Context, widget domain.Widget) error {
 	defer m.lock()()
 
-	widget, err := get(m.s.widgets, id)
+	saved, err := get(m.s.widgets, widget.ID)
 	if err != nil {
 		return err
 	}
 
-	widget.ColSpan, widget.Position = colSpan, position
-	m.s.widgets[id] = widget
+	if err := checkPlace(widget); err != nil {
+		return err
+	}
+
+	saved.GridX, saved.GridY, saved.GridW, saved.GridH = widget.GridX, widget.GridY, widget.GridW, widget.GridH
+	saved.ColSpan, saved.Position = widget.ColSpan, widget.Position
+	m.s.widgets[saved.ID] = saved
 
 	return nil
 }

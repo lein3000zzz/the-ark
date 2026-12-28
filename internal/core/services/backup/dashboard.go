@@ -31,10 +31,18 @@ type probeSection struct {
 }
 
 type widgetEntry struct {
-	Kind    string         `yaml:"kind"`
-	Title   string         `yaml:"title"`
-	ColSpan int            `yaml:"col_span,omitempty"`
-	Config  map[string]any `yaml:"config,omitempty"`
+	Kind  string `yaml:"kind"`
+	Title string `yaml:"title"`
+	// Position and ColSpan are the layout in a file that is older than the grid. Without a position,
+	// the order of the file counts.
+	Position *int           `yaml:"position,omitempty"`
+	ColSpan  int            `yaml:"col_span,omitempty"`
+	BoardID  string         `yaml:"board_id,omitempty"`
+	GridX    *int           `yaml:"grid_x,omitempty"`
+	GridY    *int           `yaml:"grid_y,omitempty"`
+	GridW    *int           `yaml:"grid_w,omitempty"`
+	GridH    *int           `yaml:"grid_h,omitempty"`
+	Config   map[string]any `yaml:"config,omitempty"`
 }
 
 // connectorEntry has no field for credentials, not even for whether there are any.
@@ -101,14 +109,22 @@ func (s *Service) addDashboard(ctx context.Context, doc *document) error {
 		return fmt.Errorf("list widgets: %w", err)
 	}
 
-	for _, widget := range widgets {
+	for _, widget := range domain.RestoreGrid(widgets) {
 		config, err := toYAML(widget.Config)
 		if err != nil {
 			return fmt.Errorf("read widget: %w", err)
 		}
 
 		doc.Widgets = append(doc.Widgets, widgetEntry{
-			Kind: string(widget.Kind), Title: widget.Title, ColSpan: widget.ColSpan, Config: config,
+			Kind:    string(widget.Kind),
+			Title:   widget.Title,
+			ColSpan: widget.ColSpan,
+			BoardID: widget.BoardID,
+			GridX:   &widget.GridX,
+			GridY:   &widget.GridY,
+			GridW:   &widget.GridW,
+			GridH:   &widget.GridH,
+			Config:  config,
 		})
 	}
 
@@ -199,10 +215,10 @@ func toBookmarks(entries []bookmarkEntry) ([]domain.Bookmark, error) {
 }
 
 // toWidgets puts the ID that a connector has here in place of the one it has in the file.
-func toWidgets(entries []widgetEntry, connectors map[uuid.UUID]uuid.UUID) ([]domain.Widget, error) {
-	widgets := make([]domain.Widget, len(entries))
+func toWidgets(entries []widgetEntry, connectors map[uuid.UUID]uuid.UUID) ([]domain.WidgetDraft, error) {
+	drafts := make([]domain.WidgetDraft, len(entries))
 
-	for i, entry := range entries {
+	for i, entry := range domain.ByPosition(entries, func(entry widgetEntry) *int { return entry.Position }) {
 		// What else is in a config is up to the widget, so an odd one is not refused here.
 		if raw, ok := entry.Config[domain.WidgetConnectorKey].(string); ok {
 			if id, err := uuid.Parse(raw); err == nil {
@@ -217,12 +233,15 @@ func toWidgets(entries []widgetEntry, connectors map[uuid.UUID]uuid.UUID) ([]dom
 			return nil, domain.InvalidIn(fmt.Sprintf("widget %q", entry.Title), err)
 		}
 
-		widgets[i] = domain.Widget{
-			Kind: domain.WidgetKind(entry.Kind), Title: entry.Title, ColSpan: entry.ColSpan, Config: config,
+		drafts[i] = domain.WidgetDraft{
+			Widget: domain.Widget{
+				Kind: domain.WidgetKind(entry.Kind), Title: entry.Title, BoardID: entry.BoardID, ColSpan: entry.ColSpan, Config: config,
+			},
+			Grid: domain.GridWish{X: entry.GridX, Y: entry.GridY, W: entry.GridW, H: entry.GridH},
 		}
 	}
 
-	return widgets, nil
+	return drafts, nil
 }
 
 func toConnectors(entries []connectorEntry) ([]domain.Connector, error) {

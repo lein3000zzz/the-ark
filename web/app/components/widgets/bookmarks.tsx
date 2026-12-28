@@ -98,14 +98,14 @@ export function Bookmarks({ bookmarks: saved, group, config, editing, onChanged 
   }
 
   return (
-    <div ref={box} className="grid gap-5">
+    <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {failure && (
         <div className="lein-notice lein-notice-danger" role="alert">
           {failure}
         </div>
       )}
       {shown.map(([name, entries]) => (
-        <section key={name} className="grid gap-2" aria-label={name}>
+        <section key={name} className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label={name}>
           {!group && <h3 className="text-xs text-muted-foreground">{name}</h3>}
           {/* As many columns as the widget has room for, however wide it is. */}
           <ul
