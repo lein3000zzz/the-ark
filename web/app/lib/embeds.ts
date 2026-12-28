@@ -6,6 +6,8 @@ import {
   type ConnectorBody,
   type EmbedBody,
   type EmbedSettings,
+  type PluginField,
+  type PluginManifest,
   type WidgetBody,
 } from '~/api/client'
 
@@ -13,10 +15,20 @@ import type { ConnectorKind } from './connector-page'
 import type { EmbedOptions } from './embed'
 import { queriesOf } from './grafana'
 import type { LiveEvent } from './live'
+import { ownerOfEmbed, ownerOfWidget } from './plugins'
 import { pinOf } from './widget-config'
 import { groupOf } from './widgets'
 
-export type EmbedKind = EmbedBody['kind']
+/** The kinds that this app knows by itself. A plugin may bring others. */
+export type EmbedKind =
+  | 'system_health'
+  | 'bookmarks'
+  | 'bookmark_status'
+  | 'proxmox_overview'
+  | 'tailscale_overview'
+  | 'grafana_alerts'
+  | 'grafana_metric'
+  | 'cliproxy_overview'
 export type EmbedConfig = EmbedBody['config']
 
 /** Something that stays hidden unless it is asked for. */
@@ -26,7 +38,7 @@ interface Reveal {
   hint: string
 }
 
-interface EmbedInfo {
+export interface EmbedInfo {
   title: string
   summary: string
   /** What no setting puts on it. */
@@ -36,6 +48,8 @@ interface EmbedInfo {
   source?: ConnectorKind | 'bookmark'
   /** The height of a frame that most of them fit into. */
   height: number
+  /** What the plugin asks for, if this app does not know the kind by itself. */
+  fields?: PluginField[]
 }
 
 const NAMED_NODES = 230
@@ -118,8 +132,44 @@ export const EMBEDS: Record<EmbedKind, EmbedInfo> = {
 
 export const EMBED_KINDS = Object.keys(EMBEDS) as EmbedKind[]
 
-export const isEmbedKind = (value: string | null): value is EmbedKind =>
-  value !== null && Object.hasOwn(EMBEDS, value)
+const isEmbedKind = (value: string): value is EmbedKind => Object.hasOwn(EMBEDS, value)
+
+const NO_PLUGINS: PluginManifest[] = []
+const PLUGIN_HEIGHT = 260
+
+/** What an embed of a kind is, or undefined if neither this app nor a plugin knows it. */
+export function embedInfo(
+  kind: string,
+  plugins: PluginManifest[] = NO_PLUGINS,
+): EmbedInfo | undefined {
+  if (isEmbedKind(kind)) {
+    return EMBEDS[kind]
+  }
+
+  const plugin = ownerOfEmbed(plugins, kind)
+  const spec = plugin?.embed_specs.find((candidate) => candidate.kind === kind)
+
+  return (
+    plugin &&
+    spec && {
+      title: spec.title,
+      summary: spec.description,
+      hidden: 'addresses, the settings and credentials of the connector, and errors',
+      source: plugin.id,
+      height: PLUGIN_HEIGHT,
+      fields: spec.config_fields,
+    }
+  )
+}
+
+/** The kinds that a new embed can be of. */
+export const embedChoices = (plugins: PluginManifest[]): { kind: string; title: string }[] => [
+  ...EMBED_KINDS.map((kind) => ({ kind, title: EMBEDS[kind].title })),
+  ...plugins
+    .flatMap(({ embed_specs }) => embed_specs)
+    .filter(({ kind }) => !isEmbedKind(kind))
+    .map(({ kind, title }) => ({ kind, title })),
+]
 
 /** What the page of the embeds shows. A part is null when it could not be loaded. */
 export interface EmbedsData {
@@ -185,18 +235,23 @@ export function staleEmbedsParts(event: LiveEvent): EmbedsPart[] {
 }
 
 /** Whether it is known what an embed of a kind can be about. */
-export function isLoaded(kind: EmbedKind, { bookmarks, connectors }: EmbedsData): boolean {
-  const { source } = EMBEDS[kind]
+export function isLoaded(
+  kind: string,
+  { bookmarks, connectors }: EmbedsData,
+  plugins?: PluginManifest[],
+): boolean {
+  const source = embedInfo(kind, plugins)?.source
 
   return !source || (source === 'bookmark' ? bookmarks : connectors) !== null
 }
 
 /** What an embed of a kind can be about. */
 export function sourcesOf(
-  kind: EmbedKind,
+  kind: string,
   { bookmarks, connectors }: EmbedsData,
+  plugins?: PluginManifest[],
 ): { id: string; name: string }[] {
-  const { source } = EMBEDS[kind]
+  const source = embedInfo(kind, plugins)?.source
 
   if (source === 'bookmark') {
     return (bookmarks ?? []).map(({ id, title }) => ({ id, name: title }))
@@ -215,17 +270,21 @@ export function metricsOf(connectors: ConnectorBody[] | null, id: string) {
 }
 
 /** What an embed is about in words, or null if that is not there any more. */
-export function describeSource(embed: EmbedBody, data: EmbedsData): string | null {
-  if (!EMBEDS[embed.kind].source) {
+export function describeSource(
+  embed: EmbedBody,
+  data: EmbedsData,
+  plugins?: PluginManifest[],
+): string | null {
+  if (!embedInfo(embed.kind, plugins)?.source) {
     return embed.config.group_name ?? ''
   }
 
   // Not gone, as far as anyone knows.
-  if (!isLoaded(embed.kind, data)) {
+  if (!isLoaded(embed.kind, data, plugins)) {
     return ''
   }
 
-  const source = sourcesOf(embed.kind, data).find(({ id }) => id === embed.source_id)
+  const source = sourcesOf(embed.kind, data, plugins).find(({ id }) => id === embed.source_id)
 
   if (!source || embed.kind !== 'grafana_metric') {
     return source?.name ?? null
@@ -261,7 +320,7 @@ export function parseOrigins(text: string): string[] {
 
 /** The height of a frame for an embed. With names on it, it is as long as a few of them need. */
 export const heightOf = ({ kind, config }: EmbedBody): number =>
-  EMBEDS[kind].height +
+  (embedInfo(kind)?.height ?? PLUGIN_HEIGHT) +
   (config.show_names ? NAMED_NODES : 0) +
   (config.show_alert_names ? NAMED_ALERTS : 0)
 
@@ -274,7 +333,7 @@ export function settingsOf(embed: EmbedBody): EmbedSettings {
 
 /** What a new embed starts with. */
 export interface EmbedDraft {
-  kind: EmbedKind
+  kind: string
   source: string
   group: string
 }
@@ -282,25 +341,33 @@ export interface EmbedDraft {
 export const NEW_PARAM = 'new'
 
 /** Reads what the address of the page asks for, such as from a widget of the overview. */
-export function draftOf(params: URLSearchParams): EmbedDraft | null {
+export function draftOf(params: URLSearchParams, plugins?: PluginManifest[]): EmbedDraft | null {
   const kind = params.get(NEW_PARAM)
 
-  return isEmbedKind(kind)
+  return kind !== null && embedInfo(kind, plugins)
     ? { kind, source: params.get('source') ?? '', group: params.get('group') ?? '' }
     : null
 }
 
 /** Where a widget of the overview can be put on another page, or null if there is no such embed. */
-export function sharePath(widget: WidgetBody, connectors: ConnectorBody[] | null): string | null {
-  const { kind } = widget
+export function sharePath(
+  widget: WidgetBody,
+  connectors: ConnectorBody[] | null,
+  plugins?: PluginManifest[],
+): string | null {
+  // The embed of a plugin need not have the name of its widget.
+  const kind = embedInfo(widget.kind, plugins)
+    ? widget.kind
+    : ownerOfWidget(plugins ?? NO_PLUGINS, widget.kind)?.embed_specs[0]?.kind
+  const info = kind === undefined ? undefined : embedInfo(kind, plugins)
 
-  if (!isEmbedKind(kind)) {
+  if (kind === undefined || !info) {
     return null
   }
 
   const params = new URLSearchParams({ [NEW_PARAM]: kind })
   // The widget may show every connector of a kind, and an embed shows one of them.
-  const own = connectors?.filter((connector) => connector.kind === EMBEDS[kind].source)
+  const own = connectors?.filter((connector) => connector.kind === info.source)
   const pin = pinOf(widget.config)
   const source = (own?.find(({ id }) => id === pin) ?? own?.[0])?.id
   const group = kind === 'bookmarks' ? groupOf(widget) : undefined

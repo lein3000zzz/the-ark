@@ -9,7 +9,8 @@ import { useAppearance } from '~/lib/appearance-context'
 import { filterCommands, fits, kindLabel, type Command } from '~/lib/commands'
 import { toggledLayoutPath } from '~/lib/edit-layout'
 import { isPath, webAddress } from '~/lib/links'
-import { SECTIONS } from '~/lib/sections'
+import { navEntries } from '~/lib/plugins'
+import { usePluginList } from '~/lib/plugins-context'
 import { useSignOut } from '~/lib/use-sign-out'
 
 const SEARCH_DELAY_MS = 150
@@ -194,6 +195,7 @@ function useCommands(signOut: () => Promise<void>) {
   const navigate = useNavigate()
   const location = useLocation()
   const { appearance, choose } = useAppearance()
+  const plugins = usePluginList()
 
   const page = (path: string, title: string, hint: string, keywords?: string): Entry => ({
     id: `page-${path}`,
@@ -204,7 +206,7 @@ function useCommands(signOut: () => Promise<void>) {
   })
   const pages = [
     page('/', 'Overview', 'Page', 'home dashboard widgets'),
-    ...SECTIONS.map(({ slug, title, summary }) => page(`/${slug}`, title, 'Page', summary)),
+    ...navEntries(plugins).map(({ path, title, summary }) => page(path, title, 'Page', summary)),
     page('/settings', 'Settings', 'Page', 'go to security password sessions devices'),
     page('/settings?tab=mail', 'Mail settings', 'Page', 'smtp codes'),
     page('/settings?tab=updates', 'Updates', 'Page', 'settings version release upgrade'),

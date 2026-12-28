@@ -11,11 +11,12 @@ import (
 )
 
 var (
-	_ ports.ConnectorDriver   = (*Driver)(nil)
+	_ ports.ConnectorPlugin   = (*Driver)(nil)
 	_ ports.ConnectorEndpoint = (*Driver)(nil)
+	_ ports.EmbedSanitizer    = (*Driver)(nil)
 )
 
-// Driver is a connector driver that says what a test tells it to. Its config has a url and a
+// Driver is a connector plugin that says what a test tells it to. Its config has a url and a
 // note, and its secret a token.
 type Driver struct {
 	kind domain.ConnectorKind
@@ -72,8 +73,50 @@ func strict(raw json.RawMessage, into any) error {
 	return decoder.Decode(into)
 }
 
-// Kind is the kind the driver was made for.
-func (d *Driver) Kind() domain.ConnectorKind { return d.kind }
+// Manifest is that of a plugin for the kind that the driver was made for. It has a widget and an embed,
+// whose names are the kind and _overview.
+func (d *Driver) Manifest() domain.PluginManifest {
+	manifest := BasicManifest(d.kind)
+	manifest.Capabilities = append(manifest.Capabilities, domain.CapabilityEmbeds)
+	manifest.WidgetSpecs = []domain.WidgetSpec{{Kind: domain.WidgetKind(d.kind + "_overview"), Title: "Overview", RequiresConnector: true}}
+	manifest.EmbedSpecs = []domain.EmbedSpec{{
+		Kind: domain.EmbedKind(d.kind + "_overview"), Title: "Overview", NeedsSource: true,
+		ConfigFields: []domain.PluginField{{Key: domain.EmbedFieldShowNames, Label: "Show names", Type: domain.FieldBoolean}},
+	}}
+
+	return manifest
+}
+
+// BasicManifest is that of a plugin that can be read from, and no more.
+func BasicManifest(kind domain.ConnectorKind) domain.PluginManifest {
+	return domain.PluginManifest{
+		ID: string(kind), Name: string(kind), Version: "1.0.0", Category: domain.PluginConnector, Source: domain.PluginBuiltin,
+		Capabilities: []domain.PluginCapability{domain.CapabilityPoll, domain.CapabilitySearch},
+		NavItem:      &domain.PluginNavItem{Slug: string(kind), Label: string(kind)},
+		ConfigSchema: []domain.PluginField{
+			{Key: "url", Label: "Address", Type: domain.FieldURL, Required: true}, {Key: "note", Label: "Note", Type: domain.FieldString},
+		},
+		SecretSchema: []domain.PluginField{{Key: "token", Label: "Token", Type: domain.FieldSecret, Required: true}},
+	}
+}
+
+// ValidateEmbedConfig takes every config.
+func (d *Driver) ValidateEmbedConfig(domain.EmbedKind, json.RawMessage, domain.EmbedConfig) error {
+	return nil
+}
+
+// SanitizeEmbed counts the machines in a payload.
+func (d *Driver) SanitizeEmbed(
+	_ domain.EmbedKind, latest domain.Snapshot, _ []domain.Snapshot, _ json.RawMessage, _ domain.EmbedConfig,
+) (domain.EmbedPluginView, error) {
+	var payload driverPayload
+
+	_ = json.Unmarshal(latest.Payload, &payload)
+
+	data, err := json.Marshal(map[string]int{"machines": len(payload.Machines)})
+
+	return domain.EmbedPluginView{Data: data}, err
+}
 
 // ValidateConfig wants a url.
 func (d *Driver) ValidateConfig(raw json.RawMessage) error {

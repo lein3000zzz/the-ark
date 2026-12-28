@@ -3,6 +3,7 @@ import type { ApiClient, ConnectorBody, SnapshotBody } from '~/api/client'
 
 import type { LiveEvent } from './live'
 import { isOlder, withSnapshot } from './overview'
+import { pagePath } from './plugins'
 
 export type ConnectorKind = ConnectorBody['kind']
 
@@ -87,4 +88,4 @@ export const isStale = ({ name }: LiveEvent): boolean =>
 
 /** The page of a kind of connector, with one of them open. */
 export const connectorPath = (kind: ConnectorKind, id: string): string =>
-  `/${kind}?connector=${encodeURIComponent(id)}`
+  `${pagePath(kind)}?connector=${encodeURIComponent(id)}`

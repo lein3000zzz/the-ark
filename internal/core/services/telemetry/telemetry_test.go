@@ -33,24 +33,27 @@ type fixture struct {
 	store  *memstore.Store
 	hub    *events.Hub
 	driver *memstore.Driver
+	// registry has the plugin around the driver.
+	registry *ports.PluginRegistry
 }
 
-func newFixture(t *testing.T, wrap func(ports.ConnectorDriver) ports.ConnectorDriver) *fixture {
+func newFixture(t *testing.T, wrap func(ports.ConnectorPlugin) ports.ConnectorPlugin) *fixture {
 	t.Helper()
 
 	secrets, err := vault.New(secretKey)
 	require.NoError(t, err)
 
-	f := &fixture{store: memstore.New(), hub: events.New(), driver: memstore.NewDriver(domain.ConnectorProxmox)}
+	f := &fixture{store: memstore.New(), hub: events.New(), driver: memstore.NewDriver("proxmox")}
 
-	var driver ports.ConnectorDriver = f.driver
+	var driver ports.ConnectorPlugin = f.driver
 	if wrap != nil {
 		driver = wrap(driver)
 	}
 
-	registry, err := ports.NewConnectorRegistry(driver)
+	registry, err := ports.NewPluginRegistry(driver)
 	require.NoError(t, err)
 
+	f.registry = registry
 	f.Connectors = telemetry.NewConnectors(telemetry.Options{
 		Store: f.store, Vault: secrets, Registry: registry, Events: f.hub, Log: logging.Noop(),
 	})
@@ -71,7 +74,7 @@ const home = "https://pve.example.com:8006"
 func (f *fixture) create(t *testing.T) domain.Connector {
 	t.Helper()
 
-	connector, err := f.Create(t.Context(), domain.Client{}, uuid.New(), domain.ConnectorProxmox, input(home, token))
+	connector, err := f.Create(t.Context(), domain.Client{}, uuid.New(), "proxmox", input(home, token))
 	require.NoError(t, err)
 
 	return connector
@@ -172,7 +175,9 @@ func TestSecretDoesNotFollowToAnotherHost(t *testing.T) {
 }
 
 // lax is a driver that takes everything and does not say where a config leads.
-type lax struct{ ports.ConnectorDriver }
+type lax struct{ ports.ConnectorPlugin }
+
+func (lax) Manifest() domain.PluginManifest { return memstore.BasicManifest("proxmox") }
 
 func (lax) ValidateConfig(json.RawMessage) error { return nil }
 func (lax) ValidateSecret(json.RawMessage) error { return nil }
@@ -180,7 +185,7 @@ func (lax) ValidateSecret(json.RawMessage) error { return nil }
 func TestWithoutAnEndpointAnyChangeDropsTheSecret(t *testing.T) {
 	t.Parallel()
 
-	f := newFixture(t, func(driver ports.ConnectorDriver) ports.ConnectorDriver { return lax{driver} })
+	f := newFixture(t, func(driver ports.ConnectorPlugin) ports.ConnectorPlugin { return lax{driver} })
 	connector := f.create(t)
 
 	in := input(home, "")
@@ -199,7 +204,7 @@ func TestWithoutAnEndpointAnyChangeDropsTheSecret(t *testing.T) {
 func TestCredentialsAreRefusedInTheConfig(t *testing.T) {
 	t.Parallel()
 
-	f := newFixture(t, func(driver ports.ConnectorDriver) ports.ConnectorDriver { return lax{driver} })
+	f := newFixture(t, func(driver ports.ConnectorPlugin) ports.ConnectorPlugin { return lax{driver} })
 
 	for config, allowed := range map[string]bool{
 		`{"url":"x","password":"hunter2"}`:          false,
@@ -211,7 +216,7 @@ func TestCredentialsAreRefusedInTheConfig(t *testing.T) {
 		in := input(home, token)
 		in.Config = json.RawMessage(config)
 
-		_, err := f.Create(t.Context(), domain.Client{}, uuid.New(), domain.ConnectorProxmox, in)
+		_, err := f.Create(t.Context(), domain.Client{}, uuid.New(), "proxmox", in)
 		if allowed {
 			require.NoError(t, err, config)
 
@@ -233,17 +238,17 @@ func TestInvalidConnectors(t *testing.T) {
 		change func(*telemetry.ConnectorInput)
 	}{
 		"unknown kind":     {"vmware", func(*telemetry.ConnectorInput) {}},
-		"no driver":        {domain.ConnectorGrafana, func(*telemetry.ConnectorInput) {}},
-		"no name":          {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) { in.Name = " " }},
-		"too often":        {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) { in.PollIntervalSec = 1 }},
-		"config, no JSON":  {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) { in.Config = []byte("{") }},
-		"config, an array": {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) { in.Config = []byte("[]") }},
-		"unknown field":    {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) { in.Config = []byte(`{"x":1}`) }},
-		"bad address": {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) {
+		"no driver":        {"grafana", func(*telemetry.ConnectorInput) {}},
+		"no name":          {"proxmox", func(in *telemetry.ConnectorInput) { in.Name = " " }},
+		"too often":        {"proxmox", func(in *telemetry.ConnectorInput) { in.PollIntervalSec = 1 }},
+		"config, no JSON":  {"proxmox", func(in *telemetry.ConnectorInput) { in.Config = []byte("{") }},
+		"config, an array": {"proxmox", func(in *telemetry.ConnectorInput) { in.Config = []byte("[]") }},
+		"unknown field":    {"proxmox", func(in *telemetry.ConnectorInput) { in.Config = []byte(`{"x":1}`) }},
+		"bad address": {"proxmox", func(in *telemetry.ConnectorInput) {
 			in.Config = []byte(`{"url":"javascript:alert(1)"}`)
 		}},
-		"no secret":        {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) { in.Secret = nil }},
-		"secret, a string": {domain.ConnectorProxmox, func(in *telemetry.ConnectorInput) { in.Secret = []byte(`"x"`) }},
+		"no secret":        {"proxmox", func(in *telemetry.ConnectorInput) { in.Secret = nil }},
+		"secret, a string": {"proxmox", func(in *telemetry.ConnectorInput) { in.Secret = []byte(`"x"`) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -536,4 +541,75 @@ func TestHistory(t *testing.T) {
 	empty, err := telemetry.ReadHistory(t.Context(), store, domain.SourceBookmark, uuid.New(), domain.RangeWeek, at)
 	require.NoError(t, err)
 	assert.Empty(t, empty.Times)
+}
+
+// actor is a plugin that does things and is not read from.
+type actor struct{ ports.ConnectorPlugin }
+
+func (actor) Manifest() domain.PluginManifest {
+	manifest := memstore.BasicManifest("proxmox")
+	manifest.Capabilities = []domain.PluginCapability{domain.CapabilityActions, domain.CapabilityQueries}
+	manifest.ActionSpecs = []domain.ActionSpec{{Name: "restart", Label: "Restart"}}
+	manifest.QuerySpecs = []domain.QuerySpec{{Name: "status", Label: "Status"}}
+
+	return manifest
+}
+
+func (actor) ActionAllowed(string, json.RawMessage) bool { return true }
+
+func (actor) ExecuteAction(_ context.Context, request domain.PluginActionRequest) (domain.PluginActionResult, error) {
+	return domain.PluginActionResult{}, domain.Invalid("refused: %s", request.Secret)
+}
+
+func (actor) ExecuteQuery(_ context.Context, request domain.PluginQueryRequest) (domain.PluginQueryResult, error) {
+	return domain.PluginQueryResult{}, domain.Invalid("refused: %s", request.Secret)
+}
+
+func TestPluginsAreAskedForWhatTheyClaim(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, func(plugin ports.ConnectorPlugin) ports.ConnectorPlugin { return actor{plugin} })
+	connector := f.create(t)
+
+	targets, err := f.Targets(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, targets, "it is not one to read from")
+
+	var invalid *domain.InvalidError
+
+	_, _, err = f.PollNow(t.Context(), connector.ID)
+	require.ErrorAs(t, err, &invalid)
+
+	// Also a refusal must not quote the credentials.
+	_, err = f.Execute(t.Context(), domain.Client{}, uuid.New(), connector.ID, telemetry.Command{Name: "restart"})
+	require.ErrorAs(t, err, &invalid)
+	assert.NotContains(t, invalid.Reason, token)
+
+	_, err = f.Query(t.Context(), connector.ID, telemetry.Command{Name: "status"})
+	require.ErrorAs(t, err, &invalid)
+	assert.NotContains(t, invalid.Reason, token)
+
+	entries, err := f.store.AuditPage(t.Context(), 0, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "refused", entries[0].Metadata["result"])
+	assert.NotContains(t, entries[0].Metadata["reason"], token)
+}
+
+func TestAPollWithoutThePluginChangesNothing(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, nil)
+	connector := f.create(t)
+
+	_, _, err := f.PollNow(t.Context(), connector.ID)
+	require.NoError(t, err)
+	assert.True(t, f.registry.Unregister("proxmox"))
+
+	_, _, err = f.PollNow(t.Context(), connector.ID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+
+	saved, snapshot, err := f.Get(t.Context(), connector.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusOK, saved.LastStatus)
+	assert.Equal(t, domain.StatusOK, snapshot.Status)
 }

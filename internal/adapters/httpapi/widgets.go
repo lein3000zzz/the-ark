@@ -18,7 +18,7 @@ var widgetsTag = []string{"Widgets"}
 
 // WidgetRequest is a new widget.
 type WidgetRequest struct {
-	Kind    string         `json:"kind" enum:"system_health,bookmarks,connector_summary,proxmox_overview,tailscale_overview,grafana_alerts,cliproxy_overview"`
+	Kind    string         `json:"kind" pattern:"^[a-z][a-z0-9_-]{1,31}$" patternDescription:"the name of a kind" doc:"system_health, bookmarks, connector_summary, or one of the widget_specs of a plugin"`
 	Title   string         `json:"title" minLength:"1" maxLength:"100"`
 	Config  map[string]any `json:"config,omitempty" doc:"What the widget shows. The fields depend on its kind"`
 	ColSpan int            `json:"col_span,omitempty" minimum:"1" maximum:"4" default:"1" doc:"How many of the four columns it takes"`
@@ -34,7 +34,7 @@ type WidgetPatchRequest struct {
 // WidgetBody is one box of the overview.
 type WidgetBody struct {
 	ID        uuid.UUID      `json:"id" format:"uuid"`
-	Kind      string         `json:"kind" enum:"system_health,bookmarks,connector_summary,proxmox_overview,tailscale_overview,grafana_alerts,cliproxy_overview"`
+	Kind      string         `json:"kind"`
 	Title     string         `json:"title"`
 	Config    map[string]any `json:"config"`
 	ColSpan   int            `json:"col_span" minimum:"1" maximum:"4"`

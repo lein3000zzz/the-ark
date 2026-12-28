@@ -13,6 +13,7 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/core/services/events"
 	"github.com/lein3000zzz/the-ark/internal/core/services/widgets"
 	"github.com/lein3000zzz/the-ark/internal/memstore"
+	"github.com/lein3000zzz/the-ark/internal/plugintest"
 )
 
 func kinds(list []domain.Widget) []domain.WidgetKind {
@@ -27,7 +28,7 @@ func kinds(list []domain.Widget) []domain.WidgetKind {
 func TestFirstWidgets(t *testing.T) {
 	t.Parallel()
 
-	service := widgets.New(memstore.New(), events.New())
+	service := widgets.New(memstore.New(), plugintest.Registry(t), events.New())
 
 	var group sync.WaitGroup
 
@@ -58,7 +59,7 @@ func TestLayout(t *testing.T) {
 	t.Parallel()
 
 	hub := events.New()
-	service := widgets.New(memstore.New(), hub)
+	service := widgets.New(memstore.New(), plugintest.Registry(t), hub)
 
 	list, err := service.List(t.Context())
 	require.NoError(t, err)
@@ -92,7 +93,7 @@ func TestLayout(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	service := widgets.New(memstore.New(), events.New())
+	service := widgets.New(memstore.New(), plugintest.Registry(t), events.New())
 
 	list, err := service.List(t.Context())
 	require.NoError(t, err)

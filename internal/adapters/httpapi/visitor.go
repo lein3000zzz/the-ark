@@ -110,11 +110,16 @@ func (h *handlers) protected(op huma.Operation) huma.Operation {
 // fail turns an error of the core into an answer. What the core did not expect is logged
 // and not explained, as it may name hosts, users and tables.
 func (h *handlers) fail(ctx context.Context, err error) huma.StatusError {
-	var invalid *domain.InvalidError
+	var (
+		invalid *domain.InvalidError
+		off     *domain.ActionOffError
+	)
 
 	switch {
 	case errors.As(err, &invalid):
 		return huma.Error422UnprocessableEntity(sentence(invalid.Reason))
+	case errors.As(err, &off):
+		return huma.Error403Forbidden(sentence(off.Reason))
 	case errors.Is(err, domain.ErrWrongPassword):
 		return huma.Error422UnprocessableEntity(sentence(domain.ErrWrongPassword.Error()))
 	case errors.Is(err, domain.ErrBadCredentials):
@@ -133,10 +138,6 @@ func (h *handlers) fail(ctx context.Context, err error) huma.StatusError {
 		return huma.Error404NotFound(sentence(domain.ErrNotFound.Error()))
 	case errors.Is(err, domain.ErrNotRead):
 		return huma.Error409Conflict(sentence(domain.ErrNotRead.Error()))
-	case errors.Is(err, domain.ErrPowerOff):
-		return huma.Error403Forbidden(sentence(domain.ErrPowerOff.Error()))
-	case errors.Is(err, domain.ErrManageOff):
-		return huma.Error403Forbidden(sentence(domain.ErrManageOff.Error()))
 	case errors.Is(err, domain.ErrConnectorOff):
 		return huma.Error403Forbidden(sentence(domain.ErrConnectorOff.Error()))
 	case errors.Is(err, domain.ErrNoUpdater):

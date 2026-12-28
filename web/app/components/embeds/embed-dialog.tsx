@@ -2,27 +2,37 @@ import { EyeOff } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
-import { createBrowserClient, type EmbedBody, type EmbedSettings } from '~/api/client'
+import {
+  createBrowserClient,
+  type EmbedBody,
+  type EmbedSettings,
+  type PluginField,
+} from '~/api/client'
 import { Dialog } from '~/components/dialog'
 import { Field, MessageNotice, SubmitButton, textOf, type Message } from '~/components/form'
 import { SelectField } from '~/components/form-select'
 import { SwitchField } from '~/components/form-switch'
+import { readFields, SchemaFields } from '~/components/plugins/schema-form'
 import {
-  EMBED_KINDS,
-  EMBEDS,
-  isEmbedKind,
+  embedChoices,
+  embedInfo,
   isLoaded,
   metricsOf,
   parseOrigins,
   sourcesOf,
   type EmbedDraft,
-  type EmbedKind,
+  type EmbedInfo,
   type EmbedsData,
 } from '~/lib/embeds'
 import { groupBookmarks } from '~/lib/overview'
+import { pagePath } from '~/lib/plugins'
+import { usePlugins } from '~/lib/plugins-context'
 import { useApi } from '~/lib/use-api'
 
 const ALL_GROUPS = ''
+/** What the names of the fields of a plugin begin with in the form. */
+const FIELDS = 'fields.'
+const NAMED = ['group_name', 'query_id', 'show_names', 'show_links', 'show_alert_names']
 
 interface EmbedDialogProps {
   /** The embed to change, or null for a new one. */
@@ -37,15 +47,18 @@ interface EmbedDialogProps {
 export function EmbedDialog({ embed, draft, data, onClose, onSaved }: EmbedDialogProps) {
   const { busy, run } = useApi()
   const [message, setMessage] = useState<Message | null>(null)
-  const [kind, setKind] = useState<EmbedKind>(embed?.kind ?? draft?.kind ?? 'system_health')
+  const plugins = usePlugins()
+  const [kind, setKind] = useState<string>(embed?.kind ?? draft?.kind ?? 'system_health')
   const [chosen, setChosen] = useState(embed?.source_id ?? draft?.source ?? '')
-  const { source: about, reveal, summary } = EMBEDS[kind]
-  const found = sourcesOf(kind, data)
+  const info = embedInfo(kind, plugins)
+  const about = info?.source
+  const reveal = info?.reveal
+  const found = sourcesOf(kind, data, plugins)
   // What it is about may be gone. Then nothing else is chosen without anyone saying so.
   const missing = embed?.kind === kind && !!embed.source_id && !found.some(isIt(embed.source_id))
   const source = found.find(isIt(chosen))?.id ?? (missing ? embed.source_id! : (found[0]?.id ?? ''))
   const metrics = kind === 'grafana_metric' ? metricsOf(data.connectors, source) : []
-  const unknown = !!about && !isLoaded(kind, data)
+  const unknown = !!about && !isLoaded(kind, data, plugins)
   const lacking = !!about && found.length === 0 && !missing
   const [metric, setMetric] = useState(embed?.config.query_id ?? '')
   // Null until someone types a title, which no suggestion may replace then.
@@ -60,7 +73,7 @@ export function EmbedDialog({ embed, draft, data, onClose, onSaved }: EmbedDialo
       ? found.find(isIt(source))?.name
       : kind === 'grafana_metric'
         ? measured?.title
-        : EMBEDS[kind].title
+        : info?.title
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -74,11 +87,14 @@ export function EmbedDialog({ embed, draft, data, onClose, onSaved }: EmbedDialo
       enabled: form.has('enabled'),
       allowed_origins: parseOrigins(textOf(form, 'origins')),
       ...(about && { source_id: source }),
+      ...(!info && embed?.source_id && { source_id: embed.source_id }),
       config: {
         ...(label && { badge_label: label }),
         ...(kind === 'bookmarks' && group !== ALL_GROUPS && { group_name: group }),
         ...(kind === 'grafana_metric' && { query_id: textOf(form, 'metric') }),
         ...(reveal && form.has(reveal.option) && { [reveal.option]: true }),
+        // Without its plugin, what an embed shows stays as it is.
+        ...(info ? info.fields && configFrom(form, info.fields) : embed?.config),
       },
     }
     const client = createBrowserClient()
@@ -101,20 +117,21 @@ export function EmbedDialog({ embed, draft, data, onClose, onSaved }: EmbedDialo
       <form method="post" className="grid gap-4" onSubmit={(event) => void save(event)}>
         <div className="grid gap-1.5">
           {embed ? (
-            <p className="text-sm">{EMBEDS[kind].title}</p>
+            <p className="text-sm">{info?.title ?? kind}</p>
           ) : (
             <SelectField
               label="What it shows"
               value={kind}
-              onChange={({ currentTarget: { value } }) => {
-                if (isEmbedKind(value)) {
-                  setKind(value)
-                }
-              }}
-              options={EMBED_KINDS.map((value) => ({ value, label: EMBEDS[value].title }))}
+              onChange={({ currentTarget }) => setKind(currentTarget.value)}
+              options={embedChoices(plugins).map((choice) => ({
+                value: choice.kind,
+                label: choice.title,
+              }))}
             />
           )}
-          <p className="text-xs text-muted-foreground">{summary}</p>
+          <p className="text-xs text-muted-foreground">
+            {info?.summary ?? 'The plugin for it is not there. It shows nothing until it is back.'}
+          </p>
         </div>
 
         {lacking ? (
@@ -158,18 +175,23 @@ export function EmbedDialog({ embed, draft, data, onClose, onSaved }: EmbedDialo
               autoComplete="off"
               required
             />
-            <Field
-              label="Left side of the badge"
-              name="badge_label"
-              defaultValue={embed?.config.badge_label}
-              placeholder="As usual"
-              maxLength={60}
-              autoComplete="off"
-            />
+            {/* Without its plugin, nothing of what it shows can be changed. */}
+            {info && (
+              <Field
+                label="Left side of the badge"
+                name="badge_label"
+                defaultValue={embed?.config.badge_label}
+                placeholder="As usual"
+                maxLength={60}
+                autoComplete="off"
+              />
+            )}
           </div>
         )}
 
-        <Privacy key={kind} kind={kind} config={embed?.kind === kind ? embed.config : {}} />
+        {info && (
+          <Privacy key={kind} info={info} config={embed?.kind === kind ? embed.config : {}} />
+        )}
         <Origins origins={embed?.allowed_origins ?? []} />
         <SwitchField
           label="Turned on"
@@ -216,7 +238,7 @@ function Lacking({ about }: { about: string }) {
     <div className="lein-notice">
       <b>Nothing is connected yet that it could show</b>
       <span>
-        <Link to={`/${about}`}>Add a connector</Link> first.
+        <Link to={pagePath(about)}>Add a connector</Link> first.
       </span>
     </div>
   )
@@ -269,8 +291,8 @@ function Groups({ data, group }: { data: EmbedsData; group: string }) {
 }
 
 /** Says what strangers do not get to see, and offers what can be shown to them all the same. */
-function Privacy({ kind, config }: { kind: EmbedKind; config: EmbedBody['config'] }) {
-  const { hidden, reveal } = EMBEDS[kind]
+function Privacy({ info, config }: { info: EmbedInfo; config: EmbedBody['config'] }) {
+  const { hidden, reveal, fields = [] } = info
 
   return (
     <fieldset className="grid gap-3 rounded-(--radius) border border-border p-4">
@@ -289,8 +311,27 @@ function Privacy({ kind, config }: { kind: EmbedKind; config: EmbedBody['config'
           hint={`Hidden unless you turn this on. ${reveal.hint}`}
         />
       )}
+      <SchemaFields
+        fields={fields}
+        values={{ ...config, ...config.fields }}
+        prefix={FIELDS}
+        fresh={Object.keys(config).length === 0}
+      />
     </fieldset>
   )
+}
+
+const isNamed = ([name]: [string, unknown]) => NAMED.includes(name)
+
+/** The fields of a plugin's kind. Some have a place of their own in the config, for all kinds. */
+function configFrom(form: FormData, fields: PluginField[]): EmbedBody['config'] {
+  const values = Object.entries(readFields(form, fields, FIELDS))
+  const others = values.filter((entry) => !isNamed(entry))
+
+  return {
+    ...Object.fromEntries(values.filter(isNamed)),
+    ...(others.length > 0 && { fields: Object.fromEntries(others) }),
+  }
 }
 
 function Origins({ origins }: { origins: string[] }) {

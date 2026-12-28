@@ -3,7 +3,6 @@ package domain
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,24 +11,12 @@ import (
 // MaxConnectors is how many connectors there can be.
 const MaxConnectors = 50
 
-// ConnectorKind is the system a connector talks to.
+// ConnectorKind is the system a connector talks to: the ID of the plugin that knows how.
 type ConnectorKind string
 
-// The systems there are connectors for.
-const (
-	ConnectorProxmox   ConnectorKind = "proxmox"
-	ConnectorTailscale ConnectorKind = "tailscale"
-	ConnectorGrafana   ConnectorKind = "grafana"
-	ConnectorCLIProxy  ConnectorKind = "cliproxy"
-)
-
-// ConnectorKinds lists them.
-func ConnectorKinds() []ConnectorKind {
-	return []ConnectorKind{ConnectorProxmox, ConnectorTailscale, ConnectorGrafana, ConnectorCLIProxy}
-}
-
-// Known says whether there is such a kind.
-func (k ConnectorKind) Known() bool { return slices.Contains(ConnectorKinds(), k) }
+// Valid says whether it can be the kind of a connector at all. Whether there is a plugin for it is up
+// to the registry.
+func (k ConnectorKind) Valid() bool { return ValidSlug(string(k)) }
 
 // ErrConnectorFailed is wrapped with why a system did not answer, which is for the admin
 // alone.
@@ -57,10 +44,10 @@ type Connector struct {
 func (c Connector) HasSecret() bool { return c.SealedSecret != "" }
 
 // Normalize returns the connector ready to be stored, or says what is wrong with it. What is
-// in the config is up to the connector's driver.
+// in the config is up to the connector's plugin.
 func (c Connector) Normalize() (Connector, error) {
-	if !c.Kind.Known() {
-		return Connector{}, Invalid("the connector must be one of proxmox, tailscale, grafana and cliproxy")
+	if !c.Kind.Valid() {
+		return Connector{}, Invalid("%q is not a kind of connector", c.Kind)
 	}
 
 	var err error

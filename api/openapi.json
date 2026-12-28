@@ -1,6 +1,41 @@
 {
   "components": {
     "schemas": {
+      "ActionSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "config_gate": {
+            "description": "The field of the config that has to be on for it",
+            "type": "string"
+          },
+          "dangerous": {
+            "description": "Whether it can break something",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "type": "string"
+          },
+          "requires_confirm": {
+            "description": "Whether a request has to say that it was confirmed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "description",
+          "dangerous",
+          "requires_confirm"
+        ],
+        "type": "object"
+      },
       "ApplyUpdateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -687,12 +722,7 @@
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "proxmox",
-              "tailscale",
-              "grafana",
-              "cliproxy"
-            ],
+            "description": "The id of its plugin",
             "type": "string"
           },
           "last_error": {
@@ -787,7 +817,7 @@
         "properties": {
           "config": {
             "additionalProperties": {},
-            "description": "Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions",
+            "description": "Where the system is, and what to read there. The fields are those of the config_schema of the plugin",
             "type": "object"
           },
           "enabled": {
@@ -795,12 +825,9 @@
             "type": "boolean"
           },
           "kind": {
-            "enum": [
-              "proxmox",
-              "tailscale",
-              "grafana",
-              "cliproxy"
-            ],
+            "description": "The id of a connector plugin",
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "patternDescription": "the name of a kind",
             "type": "string"
           },
           "name": {
@@ -817,7 +844,7 @@
           },
           "secret": {
             "additionalProperties": {},
-            "description": "The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else",
+            "description": "The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. Empty keeps the saved ones, unless the connector now leads somewhere else",
             "type": "object",
             "writeOnly": true
           }
@@ -833,7 +860,7 @@
         "properties": {
           "config": {
             "additionalProperties": {},
-            "description": "Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions",
+            "description": "Where the system is, and what to read there. The fields are those of the config_schema of the plugin",
             "type": "object"
           },
           "enabled": {
@@ -854,7 +881,7 @@
           },
           "secret": {
             "additionalProperties": {},
-            "description": "The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else",
+            "description": "The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. Empty keeps the saved ones, unless the connector now leads somewhere else",
             "type": "object",
             "writeOnly": true
           }
@@ -885,6 +912,40 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "ConnectorView": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/UIBlock"
+            },
+            "type": "array"
+          },
+          "plugin": {
+            "description": "The id of the plugin",
+            "type": "string"
+          },
+          "supported": {
+            "description": "Whether the plugin describes any pages. If not, there are no blocks",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "description": "When the connector was read. Null before that",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "plugin",
+          "supported",
+          "blocks",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -990,16 +1051,6 @@
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "system_health",
-              "bookmarks",
-              "bookmark_status",
-              "proxmox_overview",
-              "tailscale_overview",
-              "grafana_alerts",
-              "grafana_metric",
-              "cliproxy_overview"
-            ],
             "type": "string"
           },
           "source_id": {
@@ -1044,18 +1095,23 @@
             "maxLength": 60,
             "type": "string"
           },
+          "fields": {
+            "additionalProperties": {},
+            "description": "The other config_fields of a kind that a plugin brings",
+            "type": "object"
+          },
           "group_name": {
             "description": "For bookmarks: the only group to show",
             "maxLength": 100,
             "type": "string"
           },
           "query_id": {
-            "description": "For grafana_metric, which needs it: the id of a query of the connector",
+            "description": "For the kinds that show one metric: its id in the config of the connector",
             "maxLength": 64,
             "type": "string"
           },
           "show_alert_names": {
-            "description": "For grafana_alerts: also show the names of those that fire",
+            "description": "For the kinds that have it: also show the names of the alerts that fire",
             "type": "boolean"
           },
           "show_links": {
@@ -1063,7 +1119,7 @@
             "type": "boolean"
           },
           "show_names": {
-            "description": "For proxmox_overview: also show the nodes by name",
+            "description": "For the kinds that have it: also show machines by name",
             "type": "boolean"
           }
         },
@@ -1125,16 +1181,9 @@
             "type": "boolean"
           },
           "kind": {
-            "enum": [
-              "system_health",
-              "bookmarks",
-              "bookmark_status",
-              "proxmox_overview",
-              "tailscale_overview",
-              "grafana_alerts",
-              "grafana_metric",
-              "cliproxy_overview"
-            ],
+            "description": "system_health, bookmarks, bookmark_status, or one of the embed_specs of a plugin",
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "patternDescription": "the name of a kind",
             "type": "string"
           },
           "source_id": {
@@ -1188,6 +1237,45 @@
         ],
         "type": "object"
       },
+      "EmbedSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "config_fields": {
+            "description": "What can be set besides the label of the badge",
+            "items": {
+              "$ref": "#/components/schemas/PluginField"
+            },
+            "type": "array"
+          },
+          "default_badge_label": {
+            "description": "The left side of its badge. Empty is the title of the embed",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "type": "string"
+          },
+          "needs_source": {
+            "description": "Whether it is about one bookmark or connector",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "description",
+          "needs_source",
+          "default_badge_label",
+          "config_fields"
+        ],
+        "type": "object"
+      },
       "EmbedView": {
         "additionalProperties": false,
         "properties": {
@@ -1195,6 +1283,13 @@
             "description": "The sites that may frame it. None means any",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "blocks": {
+            "description": "What a plugin has for pages that do not know it",
+            "items": {
+              "$ref": "#/components/schemas/UIBlock"
             },
             "type": "array"
           },
@@ -1212,17 +1307,12 @@
             "$ref": "#/components/schemas/GrafanaMetricView"
           },
           "kind": {
-            "enum": [
-              "system_health",
-              "bookmarks",
-              "bookmark_status",
-              "proxmox_overview",
-              "tailscale_overview",
-              "grafana_alerts",
-              "grafana_metric",
-              "cliproxy_overview"
-            ],
             "type": "string"
+          },
+          "plugin_data": {
+            "additionalProperties": {},
+            "description": "For the kinds that a plugin brings, unless they have a field of their own here. What is in it depends on the kind",
+            "type": "object"
           },
           "proxmox": {
             "$ref": "#/components/schemas/ProxmoxView"
@@ -1333,6 +1423,22 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "FieldOption": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
         "type": "object"
       },
       "GrafanaAlertsView": {
@@ -1966,6 +2072,300 @@
         ],
         "type": "object"
       },
+      "PluginActionReport": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": {},
+            "description": "What else came of it. The fields depend on the plugin",
+            "type": "object"
+          },
+          "message": {
+            "description": "What there is to say",
+            "type": "string"
+          },
+          "pending": {
+            "description": "Whether it was accepted and goes on by itself",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "pending",
+          "data"
+        ],
+        "type": "object"
+      },
+      "PluginActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "description": "Whether someone was asked if they mean it, which some actions need",
+            "type": "boolean"
+          },
+          "params": {
+            "additionalProperties": {},
+            "description": "What else the action needs. The fields depend on the plugin",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PluginField": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "description": "What it is unless something else is entered"
+          },
+          "help": {
+            "type": "string"
+          },
+          "key": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "description": "For a select",
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "type": "array"
+          },
+          "placeholder": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "secret": {
+            "description": "Whether it is a credential",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "url",
+              "select",
+              "secret",
+              "textarea",
+              "json"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "type",
+          "required",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "PluginList": {
+        "additionalProperties": false,
+        "properties": {
+          "embeds": {
+            "description": "The kinds of embeds that need no plugin",
+            "items": {
+              "$ref": "#/components/schemas/EmbedSpec"
+            },
+            "type": "array"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/PluginManifest"
+            },
+            "type": "array"
+          },
+          "widgets": {
+            "description": "The kinds of widgets that need no plugin",
+            "items": {
+              "$ref": "#/components/schemas/WidgetSpec"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "plugins",
+          "widgets",
+          "embeds"
+        ],
+        "type": "object"
+      },
+      "PluginManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "action_specs": {
+            "items": {
+              "$ref": "#/components/schemas/ActionSpec"
+            },
+            "type": "array"
+          },
+          "capabilities": {
+            "items": {
+              "enum": [
+                "poll",
+                "signals",
+                "search",
+                "actions",
+                "queries",
+                "embeds",
+                "badges",
+                "ui_blocks",
+                "alert_send"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "enum": [
+              "connector",
+              "alert_channel",
+              "widget"
+            ],
+            "type": "string"
+          },
+          "config_schema": {
+            "description": "The fields of a config, which is shown and exported as it is",
+            "items": {
+              "$ref": "#/components/schemas/PluginField"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "embed_specs": {
+            "items": {
+              "$ref": "#/components/schemas/EmbedSpec"
+            },
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nav_item": {
+            "$ref": "#/components/schemas/PluginNavItem",
+            "description": "Its entry in the navigation. Missing if it has none"
+          },
+          "query_specs": {
+            "items": {
+              "$ref": "#/components/schemas/QuerySpec"
+            },
+            "type": "array"
+          },
+          "secret_schema": {
+            "description": "The fields of a secret, which is never shown again",
+            "items": {
+              "$ref": "#/components/schemas/PluginField"
+            },
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "builtin",
+              "external"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "widget_specs": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetSpec"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "category",
+          "source",
+          "capabilities",
+          "config_schema",
+          "secret_schema",
+          "widget_specs",
+          "embed_specs",
+          "action_specs",
+          "query_specs"
+        ],
+        "type": "object"
+      },
+      "PluginNavItem": {
+        "additionalProperties": false,
+        "properties": {
+          "icon": {
+            "description": "The name of an icon. An unknown one is shown as a plug",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "order": {
+            "description": "The lowest comes first",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "icon",
+          "order"
+        ],
+        "type": "object"
+      },
+      "PluginQueryReport": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": {},
+            "description": "The fields depend on the plugin",
+            "type": "object"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "data"
+        ],
+        "type": "object"
+      },
+      "PluginQueryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "additionalProperties": {},
+            "description": "What else the query needs. The fields depend on the plugin",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "PowerReport": {
         "additionalProperties": false,
         "properties": {
@@ -2291,6 +2691,27 @@
           "times",
           "cpu",
           "mem"
+        ],
+        "type": "object"
+      },
+      "QuerySpec": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "description"
         ],
         "type": "object"
       },
@@ -2634,6 +3055,349 @@
         ],
         "type": "object"
       },
+      "UIAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "type": "string"
+          },
+          "confirm": {
+            "description": "What to ask before it is done",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {},
+            "description": "What to send along",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "label"
+        ],
+        "type": "object"
+      },
+      "UIBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/UIAction"
+            },
+            "type": "array"
+          },
+          "chart": {
+            "$ref": "#/components/schemas/UIChart"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/UIFact"
+            },
+            "type": "array"
+          },
+          "markdown": {
+            "description": "Simple Markdown. HTML in it is shown as text",
+            "type": "string"
+          },
+          "meters": {
+            "items": {
+              "$ref": "#/components/schemas/UIMeter"
+            },
+            "type": "array"
+          },
+          "notice": {
+            "$ref": "#/components/schemas/UINotice"
+          },
+          "stats": {
+            "items": {
+              "$ref": "#/components/schemas/UIStat"
+            },
+            "type": "array"
+          },
+          "table": {
+            "$ref": "#/components/schemas/UITable"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/UITab"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "stat_cards",
+              "meters",
+              "table",
+              "chart",
+              "notice",
+              "facts",
+              "actions",
+              "tabs",
+              "markdown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "UICell": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "UIChart": {
+        "additionalProperties": false,
+        "properties": {
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/UISeries"
+            },
+            "type": "array"
+          },
+          "times": {
+            "description": "Seconds since 1970, the oldest first",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "times",
+          "series"
+        ],
+        "type": "object"
+      },
+      "UIColumn": {
+        "additionalProperties": false,
+        "properties": {
+          "align": {
+            "enum": [
+              "start",
+              "end"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object"
+      },
+      "UIFact": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "UIMeter": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "pct": {
+            "description": "From 0 to 100. Null when nobody knows",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "What to show instead of the percentage",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "pct"
+        ],
+        "type": "object"
+      },
+      "UINotice": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "UISeries": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "values": {
+            "description": "One for each of the times, null for none",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "values"
+        ],
+        "type": "object"
+      },
+      "UIStat": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "UITab": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/UIBlock"
+            },
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "UITable": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/UIColumn"
+            },
+            "type": "array"
+          },
+          "empty": {
+            "description": "What to say without any rows",
+            "type": "string"
+          },
+          "rows": {
+            "description": "Each has a cell for every column",
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/UICell"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "type": "object"
+      },
       "UpdateJobBody": {
         "additionalProperties": false,
         "properties": {
@@ -2834,15 +3598,6 @@
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "system_health",
-              "bookmarks",
-              "connector_summary",
-              "proxmox_overview",
-              "tailscale_overview",
-              "grafana_alerts",
-              "cliproxy_overview"
-            ],
             "type": "string"
           },
           "title": {
@@ -2958,15 +3713,9 @@
             "type": "object"
           },
           "kind": {
-            "enum": [
-              "system_health",
-              "bookmarks",
-              "connector_summary",
-              "proxmox_overview",
-              "tailscale_overview",
-              "grafana_alerts",
-              "cliproxy_overview"
-            ],
+            "description": "system_health, bookmarks, connector_summary, or one of the widget_specs of a plugin",
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "patternDescription": "the name of a kind",
             "type": "string"
           },
           "title": {
@@ -2978,6 +3727,51 @@
         "required": [
           "kind",
           "title"
+        ],
+        "type": "object"
+      },
+      "WidgetSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "default_col_span": {
+            "description": "How many of the four columns a new one takes",
+            "format": "int64",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "default_h": {
+            "description": "The height of a new one on a grid of cells",
+            "format": "int64",
+            "type": "integer"
+          },
+          "default_w": {
+            "description": "The width of a new one on a grid of cells",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "type": "string"
+          },
+          "requires_connector": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "description",
+          "default_col_span",
+          "default_w",
+          "default_h",
+          "requires_connector"
         ],
         "type": "object"
       }
@@ -4769,6 +5563,133 @@
         ]
       }
     },
+    "/api/v1/connectors/{id}/actions/{action}": {
+      "post": {
+        "description": "The actions are the action_specs of the plugin. Most have to be allowed in the connector's config. Every request that makes sense by itself goes into the audit log, also when it is refused. The connector is read again afterwards. Answers 424 when the system refuses or does not answer.",
+        "operationId": "execute-connector-action",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginActionReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "424": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Failed Dependency"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Have the plugin of a connector do something",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
     "/api/v1/connectors/{id}/cliproxy/action": {
       "post": {
         "description": "What changes something needs allow_management_actions in the connector's config. Every request that makes sense by itself goes into the audit log, also when it is refused. The connector is read again afterwards. Answers 424 when the proxy refuses or does not answer.",
@@ -5478,6 +6399,113 @@
         ]
       }
     },
+    "/api/v1/connectors/{id}/queries/{query}": {
+      "post": {
+        "description": "The queries are the query_specs of the plugin. The answer is read each time, and not stored. Answers 424 when the system refuses or does not answer.",
+        "operationId": "query-connector",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginQueryReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "424": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Failed Dependency"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Have the plugin of a connector look something up",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
     "/api/v1/connectors/{id}/test": {
       "post": {
         "description": "Answers 200 whether or not they work, and says which.",
@@ -5553,6 +6581,95 @@
         "summary": "Try a connector's saved settings",
         "tags": [
           "Connectors"
+        ]
+      }
+    },
+    "/api/v1/connectors/{id}/view": {
+      "get": {
+        "description": "Blocks of data, which the pages know how to draw. There is no markup in them.",
+        "operationId": "view-connector",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A widget of a kind that the plugin brings. Without it, this is about the page of the connector",
+            "explode": false,
+            "in": "query",
+            "name": "widget_id",
+            "schema": {
+              "description": "A widget of a kind that the plugin brings. Without it, this is about the page of the connector",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "How the plugin of a connector shows it",
+        "tags": [
+          "Plugins"
         ]
       }
     },
@@ -6107,6 +7224,129 @@
         "summary": "Installation metadata",
         "tags": [
           "System"
+        ]
+      }
+    },
+    "/api/v1/plugins": {
+      "get": {
+        "operationId": "list-plugins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The plugins, and what they bring",
+        "tags": [
+          "Plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/{id}": {
+      "get": {
+        "operationId": "get-plugin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginManifest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A plugin, and what it brings",
+        "tags": [
+          "Plugins"
         ]
       }
     },

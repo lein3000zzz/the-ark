@@ -21,8 +21,8 @@ var connectorsTag = []string{"Connectors"}
 type ConnectorSettings struct {
 	Name            string         `json:"name" minLength:"1" maxLength:"100"`
 	Enabled         *bool          `json:"enabled,omitempty" doc:"Whether it is polled, which it is unless this says otherwise"`
-	Config          map[string]any `json:"config,omitempty" doc:"Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions"`
-	Secret          map[string]any `json:"secret,omitempty" writeOnly:"true" doc:"The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else"`
+	Config          map[string]any `json:"config,omitempty" doc:"Where the system is, and what to read there. The fields are those of the config_schema of the plugin"`
+	Secret          map[string]any `json:"secret,omitempty" writeOnly:"true" doc:"The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. Empty keeps the saved ones, unless the connector now leads somewhere else"`
 	PollIntervalSec int            `json:"poll_interval_sec,omitempty" minimum:"10" maximum:"86400" default:"30"`
 }
 
@@ -48,7 +48,7 @@ func (r ConnectorSettings) input() (telemetry.ConnectorInput, error) {
 
 // ConnectorRequest is a new connector.
 type ConnectorRequest struct {
-	Kind string `json:"kind" enum:"proxmox,tailscale,grafana,cliproxy"`
+	Kind string `json:"kind" pattern:"^[a-z][a-z0-9_-]{1,31}$" patternDescription:"the name of a kind" doc:"The id of a connector plugin"`
 
 	ConnectorSettings
 }
@@ -56,7 +56,7 @@ type ConnectorRequest struct {
 // ConnectorBody is a connector and how its last poll went. The credentials are never shown.
 type ConnectorBody struct {
 	ID              uuid.UUID      `json:"id" format:"uuid"`
-	Kind            string         `json:"kind" enum:"proxmox,tailscale,grafana,cliproxy"`
+	Kind            string         `json:"kind" doc:"The id of its plugin"`
 	Name            string         `json:"name"`
 	Enabled         bool           `json:"enabled"`
 	Config          map[string]any `json:"config"`

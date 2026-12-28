@@ -33,7 +33,7 @@ func newSearch(t *testing.T) *search.Service {
 
 	add := func(name string, enabled bool, payload string) {
 		connector, err := store.CreateConnector(ctx, domain.Connector{
-			ID: uuid.New(), Kind: domain.ConnectorProxmox, Name: name, Enabled: enabled,
+			ID: uuid.New(), Kind: "proxmox", Name: name, Enabled: enabled,
 		})
 		require.NoError(t, err)
 
@@ -46,7 +46,7 @@ func newSearch(t *testing.T) *search.Service {
 	add("Home", true, `{"machines":["web-1","db-1"]}`)
 	add("Old lab", false, `{"machines":["web-9"]}`)
 
-	registry, err := ports.NewConnectorRegistry(memstore.NewDriver(domain.ConnectorProxmox))
+	registry, err := ports.NewPluginRegistry(memstore.NewDriver("proxmox"))
 	require.NoError(t, err)
 
 	return search.New(store, registry)
@@ -94,7 +94,9 @@ func TestFind(t *testing.T) {
 }
 
 // links is a driver whose system says where things are.
-type links struct{ ports.ConnectorDriver }
+type links struct{ ports.ConnectorPlugin }
+
+func (links) Manifest() domain.PluginManifest { return memstore.BasicManifest("proxmox") }
 
 func (links) SearchItems(json.RawMessage, domain.Connector) []domain.SearchItem {
 	return []domain.SearchItem{
@@ -109,14 +111,14 @@ func TestAddressesOfConnectorsAreChecked(t *testing.T) {
 
 	store := memstore.New()
 	connector, err := store.CreateConnector(t.Context(), domain.Connector{
-		ID: uuid.New(), Kind: domain.ConnectorProxmox, Name: "Home", Enabled: true,
+		ID: uuid.New(), Kind: "proxmox", Name: "Home", Enabled: true,
 	})
 	require.NoError(t, err)
 
 	_, err = store.AddSnapshot(t.Context(), domain.Snapshot{SourceKind: domain.SourceConnector, SourceID: connector.ID})
 	require.NoError(t, err)
 
-	registry, err := ports.NewConnectorRegistry(links{memstore.NewDriver(domain.ConnectorProxmox)})
+	registry, err := ports.NewPluginRegistry(links{memstore.NewDriver("proxmox")})
 	require.NoError(t, err)
 
 	addresses := map[string]string{}

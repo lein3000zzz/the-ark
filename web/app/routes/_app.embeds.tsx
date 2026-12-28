@@ -9,6 +9,7 @@ import { EmbedPreview } from '~/components/embeds/embed-preview'
 import { ErrorNotice } from '~/components/error-notice'
 import { NO_STORE } from '~/lib/cache'
 import { draftOf, EMBEDS_PARTS, fetchEmbedsPage } from '~/lib/embeds'
+import { usePlugins } from '~/lib/plugins-context'
 import { useEmbeds } from '~/lib/use-embeds'
 
 import type { Route } from './+types/_app.embeds'
@@ -38,7 +39,8 @@ export default function EmbedsPage({ loaderData }: Route.ComponentProps) {
     () => '',
   )
   const { embeds } = data
-  const draft = origin ? draftOf(params) : null
+  const plugins = usePlugins()
+  const draft = origin ? draftOf(params, plugins) : null
   const edited = open?.what === 'edit' && embeds?.find(({ id }) => id === open.id)
   const shown = embeds?.find(({ id }) => id === chosen) ?? embeds?.[0]
   const base = loaderData.publicUrl?.replace(/\/+$/, '') || origin

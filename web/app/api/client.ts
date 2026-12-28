@@ -32,6 +32,12 @@ export type EmbedView = components['schemas']['EmbedView']
 export type LiveEvents = components['schemas']['LiveEvents']
 export type UpdateReport = components['schemas']['UpdateReport']
 export type UpdateJobBody = components['schemas']['UpdateJobBody']
+export type PluginList = components['schemas']['PluginList']
+export type PluginManifest = components['schemas']['PluginManifest']
+export type PluginField = components['schemas']['PluginField']
+export type ActionSpec = components['schemas']['ActionSpec']
+export type UIBlock = components['schemas']['UIBlock']
+export type UIAction = components['schemas']['UIAction']
 export type SearchHit = components['schemas']['SearchHit']
 
 const DEFAULT_SERVER_URL = 'http://127.0.0.1:8080'

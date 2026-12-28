@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { BookmarkBody, ConnectorBody, HealthReport, WidgetBody } from '~/api/client'
 import { reportOf } from '~/lib/updates.fixture'
 import { displayOf } from '~/lib/widget-config'
+import type { WidgetKind } from '~/lib/widgets'
 
 import { Bookmarks } from './bookmarks'
 import { ConnectorSummary } from './connector-summary'
@@ -284,7 +285,7 @@ describe('SystemHealth', () => {
 
 describe('DisplaySettings', () => {
   const lab = { ...connector, id: 'c2', name: 'Lab' }
-  const settings = (kind: WidgetBody['kind'], config: object, pin = '', connectors = [lab]) =>
+  const settings = (kind: WidgetKind, config: object, pin = '', connectors = [lab]) =>
     render(
       <DisplaySettings
         kind={kind}

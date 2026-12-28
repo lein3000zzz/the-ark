@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 
 	"github.com/google/uuid"
@@ -66,6 +67,8 @@ type embedSection struct {
 	ShowNames      bool   `yaml:"show_names,omitempty"`
 	ShowLinks      bool   `yaml:"show_links,omitempty"`
 	ShowAlertNames bool   `yaml:"show_alert_names,omitempty"`
+	// Fields are those that the kind of a plugin has besides.
+	Fields map[string]any `yaml:"fields,omitempty"`
 }
 
 // addDashboard puts the bookmarks, widgets, connectors and embeds into the file. A section with
@@ -152,8 +155,9 @@ func (s *Service) addEmbeds(ctx context.Context, doc *document) error {
 			entry.SourceID = embed.SourceID.String()
 		}
 
-		if embed.Config != (domain.EmbedConfig{}) {
+		if !embed.Config.IsZero() {
 			section := embedSection(embed.Config)
+			section.Fields, _ = wholeNumbers(maps.Clone(section.Fields)).(map[string]any)
 			entry.Config = &section
 		}
 
