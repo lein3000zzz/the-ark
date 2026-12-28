@@ -1,0 +1,10 @@
+{
+  "id": "http-json",
+  "name": "HTTP / JSON",
+  "version": "1.0.0",
+  "description": "Reads values out of the JSON that any HTTP address answers with.",
+  "category": "connector",
+  "binary": "ark-plugin-http-json",
+  "sha256": "",
+  "permissions": ["network:outbound", "network:private", "secrets:read", "embeds:public"]
+}

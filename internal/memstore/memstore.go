@@ -60,6 +60,9 @@ type state struct {
 	// linkTokens go by their hashes.
 	linkTokens map[string]linkToken
 
+	// plugins are the external ones.
+	plugins map[string]domain.InstalledPlugin
+
 	// lastSnapshot is the ID of the last one stored. It goes on when snapshots are removed.
 	lastSnapshot int64
 }
@@ -88,6 +91,8 @@ func (s *state) clone() *state {
 		alertDeliveries: maps.Clone(s.alertDeliveries),
 		alertMutes:      maps.Clone(s.alertMutes),
 		linkTokens:      maps.Clone(s.linkTokens),
+
+		plugins: maps.Clone(s.plugins),
 
 		lastSnapshot: s.lastSnapshot,
 	}
@@ -121,6 +126,8 @@ func New() *Store {
 		alertDeliveries: map[uuid.UUID]domain.AlertDelivery{},
 		alertMutes:      map[uuid.UUID]domain.AlertMute{},
 		linkTokens:      map[string]linkToken{},
+
+		plugins: map[string]domain.InstalledPlugin{},
 	}}
 }
 

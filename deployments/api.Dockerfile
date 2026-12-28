@@ -14,6 +14,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 COPY cmd ./cmd
 COPY internal ./internal
+COPY pkg ./pkg
 
 ARG VERSION=dev
 ARG COMMIT=
@@ -28,10 +29,14 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
         -X github.com/lein3000zzz/the-ark/internal/buildinfo.BuildDate=${BUILD_DATE}" \
       ./cmd/ark
 
+# Where external plugins go. A new volume takes over the directory with its owner.
+RUN mkdir -p /out/plugins
+
 # Nothing but CA certificates, time zones and a user that is not root.
 FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=build /out/ark /ark
+COPY --from=build --chown=65532:65532 --chmod=750 /out/plugins /var/lib/ark/plugins
 
 EXPOSE 8080
 ENTRYPOINT ["/ark"]

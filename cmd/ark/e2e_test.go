@@ -488,6 +488,7 @@ func newWorld(t *testing.T, db database) *world {
 		"ARK_DATABASE_URL": "postgres://unused/unused", "ARK_SECRET_KEY": "0123456789abcdef0123456789abcdef",
 		"ARK_GITHUB_REPO": "ada/ark", "ARK_GITHUB_API_URL": releases.URL,
 		"ARK_UPDATER_URL": updaterServer.URL, "ARK_UPDATER_TOKEN": e2eUpdaterToken,
+		"ARK_PLUGINS_DIR": t.TempDir(),
 	}
 
 	w.cfg, err = config.Load(func(name string) string { return settings[name] })

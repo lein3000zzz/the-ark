@@ -64,6 +64,7 @@ func Run(t *testing.T, open func(t *testing.T) ports.Store) {
 		"alert retention":     testAlertRetention,
 		"alert transactions":  testAlertTransactions,
 		"alert copies":        testAlertCopies,
+		"installed plugins":   testInstalledPlugins,
 	}
 
 	for name, test := range tests {

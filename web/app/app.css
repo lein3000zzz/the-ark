@@ -7,6 +7,8 @@
 :root {
   --accent-h: 195;
   --lein-glow: 0.5;
+  /* For what works, but is not as it should be. */
+  --warning: light-dark(oklch(52% 0.12 70), oklch(80% 0.13 80));
 }
 
 /* The palette's colours as utilities: bg-background, text-muted-foreground, border-border. */
@@ -18,6 +20,7 @@
   --color-border: var(--border);
   --color-neon: var(--neon);
   --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
 }
 
 @layer base {

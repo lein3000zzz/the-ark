@@ -11,10 +11,17 @@ export function Orphans({ connectors }: { connectors: ConnectorBody[] }) {
   return (
     <div className="grid max-w-2xl gap-6">
       <h1 className="text-2xl font-medium">A plugin that is not there</h1>
-      <div className="lein-notice">
-        <b>Nothing can be read from these connectors</b>
-        Their settings and credentials are kept, and work again once the plugin is back.
-      </div>
+      {connectors.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          It was turned off or uninstalled. Settings, Plugins says more.
+        </p>
+      )}
+      {connectors.length > 0 && (
+        <div className="lein-notice">
+          <b>Nothing can be read from these connectors</b>
+          Their settings and credentials are kept, and work again once the plugin is back.
+        </div>
+      )}
       <ul className="grid gap-3">
         {connectors.map((connector) => (
           <li

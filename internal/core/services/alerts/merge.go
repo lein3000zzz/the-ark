@@ -163,6 +163,10 @@ func (s *Service) mergeChannel(ctx context.Context, tx ports.Store, channel doma
 	}
 
 	if at >= 0 {
+		if before.HasSecret() && leadsElsewhere(plugin, before.Config, next.Config) {
+			next.SealedSecret = ""
+		}
+
 		next.ID = before.ID
 		err = wrap("store channel", tx.UpdateAlertChannel(ctx, next))
 	} else {

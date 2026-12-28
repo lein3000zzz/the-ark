@@ -32,7 +32,7 @@ var (
 // reservedPlugins are names that already stand for something else: the first part of an entry in the
 // audit log, or a page of the dashboard.
 var reservedPlugins = []string{
-	"alert", "alerts", "api", "ark", "auth", "badge", "bookmark", "connector", "embed", "embeds", "login", "plugin", "plugins", "settings",
+	"alert", "alerts", "api", "ark", "auth", "badge", "bookmark", "connector", "embed", "embeds", "external", "login", "plugin", "plugins", "settings",
 	"setup", "system",
 }
 
