@@ -64,24 +64,26 @@ func (n node) online() bool { return n.Status == statusOnline }
 func (n node) measured() bool { return n.online() && n.CPUCores > 0 }
 
 type guest struct {
-	VMID      int      `json:"vmid"`
-	Name      string   `json:"name"`
-	Node      string   `json:"node"`
-	Type      string   `json:"type"`
-	Status    string   `json:"status"`
-	CPUPct    float64  `json:"cpu_pct"`
-	CPUs      float64  `json:"cpus"`
-	MemUsed   int64    `json:"mem_used"`
-	MemTotal  int64    `json:"mem_total"`
-	DiskUsed  int64    `json:"disk_used"`
-	DiskTotal int64    `json:"disk_total"`
-	NetIn     int64    `json:"net_in"`
-	NetOut    int64    `json:"net_out"`
-	DiskRead  int64    `json:"disk_read"`
-	DiskWrite int64    `json:"disk_write"`
-	UptimeSec int64    `json:"uptime_sec"`
-	Tags      []string `json:"tags"`
-	Template  bool     `json:"template"`
+	VMID     int     `json:"vmid"`
+	Name     string  `json:"name"`
+	Node     string  `json:"node"`
+	Type     string  `json:"type"`
+	Status   string  `json:"status"`
+	CPUPct   float64 `json:"cpu_pct"`
+	CPUs     float64 `json:"cpus"`
+	MemUsed  int64   `json:"mem_used"`
+	MemTotal int64   `json:"mem_total"`
+	// MemHostBytes is what the guest takes up on its node, or 0 when Proxmox does not say.
+	MemHostBytes int64    `json:"mem_host,omitempty"`
+	DiskUsed     int64    `json:"disk_used"`
+	DiskTotal    int64    `json:"disk_total"`
+	NetIn        int64    `json:"net_in"`
+	NetOut       int64    `json:"net_out"`
+	DiskRead     int64    `json:"disk_read"`
+	DiskWrite    int64    `json:"disk_write"`
+	UptimeSec    int64    `json:"uptime_sec"`
+	Tags         []string `json:"tags"`
+	Template     bool     `json:"template"`
 }
 
 type storagePool struct {

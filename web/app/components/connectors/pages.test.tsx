@@ -151,6 +151,118 @@ describe('Cluster', () => {
   })
 })
 
+const guestPage = (more: object) => {
+  const { payload } = cluster(false)
+
+  return render(
+    <Cluster
+      connector={connector()}
+      snapshot={snapshot({ ...payload, guests: [{ ...guest, ...more }] })}
+    />,
+  )
+}
+
+describe('the memory of a guest', () => {
+  const GiB = 1024 ** 3
+
+  it('is that of the guest, with what it is on the node beside it', () => {
+    const html = guestPage({ mem_total: 8 * GiB, mem_host: 5 * GiB })
+
+    expect(html).toContain('1 GiB of 8 GiB')
+    expect(html).toContain('host 5 GiB')
+    expect(html).not.toContain('host view')
+  })
+
+  it('has a note when the guest says nothing of it', () => {
+    expect(guestPage({ mem_host: GiB })).toContain('host view')
+    expect(guestPage({ mem_host: GiB })).toContain('ballooning device')
+    expect(guestPage({ mem_host: GiB })).not.toContain('host 1 GiB')
+  })
+
+  it('needs no more words on an older Proxmox', () => {
+    expect(guestPage({})).not.toMatch(/host (view|\d)/)
+  })
+})
+
+const clusterWith = (config: object, more: object = {}, name = 'c1') => {
+  const { payload } = cluster(false)
+  const guests = [
+    { ...guest, mem_total: 8 * 1024 ** 3, mem_host: 5 * 1024 ** 3 },
+    ...Array.from({ length: 7 }, (_, index) => ({
+      ...guest,
+      vmid: 200 + index,
+      name: `idle-${index}`,
+      cpu_pct: 0,
+    })),
+    { ...guest, vmid: 300, name: 'off', status: 'stopped' },
+  ]
+
+  return render(
+    <ProxmoxOverview
+      connectors={[connector(), connector({ id: 'c2', name: 'Office' })]}
+      summaries={{ [name]: snapshot({ ...payload, guests, ...more }) }}
+      config={{ ...config }}
+    />,
+  )
+}
+
+describe('the Proxmox widget', () => {
+  it('is about numbers alone when it is compact', () => {
+    const html = clusterWith({ density: 'compact' })
+
+    expect(html).toContain('3 / 5')
+    expect(html).not.toMatch(/lein-bar|idle-0|nas/)
+  })
+
+  it('has nothing more than before without a config', () => {
+    const html = clusterWith({})
+
+    expect(html.match(/<progress/g)).toHaveLength(2)
+    expect(html).not.toMatch(/idle-0|nas|pve1|<h3/)
+    expect(html).not.toContain('Disk')
+  })
+
+  it('has nodes, storage and the busiest guests when it is detailed', () => {
+    const html = clusterWith({ density: 'detailed', max_items: 5 })
+
+    expect(html).toContain('Disk')
+    expect(html).toContain('Load 1.50 · ')
+    expect(html).toContain('aria-label="CPU of pve1"')
+    expect(html).toContain('Offline')
+    expect(html).toContain('nas')
+    expect(html).toContain('&lt;b&gt;web&lt;/b&gt;')
+    expect(html).toContain('host 5 GiB')
+    expect(html).toContain('href="/proxmox?connector=c1&amp;guest=pve1%2Fqemu%2F100"')
+    expect(html).toContain('idle-3')
+    expect(html).not.toMatch(/idle-4|>off</)
+    expect(html).toContain('>3 more</a>')
+    expect(clusterWith({ density: 'detailed', guest_filter: 'all' })).toContain('>off</a>')
+  })
+
+  it('shows one thing without the others', () => {
+    const html = clusterWith({ show_meters: false, show_stats: false, show_storage: true })
+
+    expect(html.match(/<progress/g)).toHaveLength(1)
+    expect(html).toContain('nas')
+    expect(html).not.toContain('3 / 5')
+  })
+
+  it('is about one connector if that is chosen', () => {
+    expect(clusterWith({})).toContain('Office')
+    expect(clusterWith({ connector_id: 'c1' })).toContain('3 / 5')
+    expect(clusterWith({ connector_id: 'c1' })).not.toContain('Office')
+    expect(clusterWith({ connector_id: 'c2' })).not.toContain('3 / 5')
+    expect(clusterWith({ connector_id: 'gone' })).toContain('is gone')
+  })
+
+  it('does without what has not been loaded', () => {
+    const html = clusterWith({ density: 'detailed' }, { guests: undefined, nodes: 1 })
+
+    expect(html).toContain('3 / 5')
+    expect(html).not.toContain('Running guests')
+  })
+})
+
 const tailscaleSummary = {
   devices_total: 4,
   devices_online: 3,
@@ -209,6 +321,59 @@ describe('Tailnet', () => {
 
   it('does not warn of nothing', () => {
     expect(tailnetPage({ ...tailscaleSummary, keys_expired: 0 })).not.toContain('role="alert"')
+  })
+})
+
+describe('the Tailscale widget', () => {
+  const online = {
+    ...device,
+    id: 'd2',
+    hostname: 'router',
+    addresses: ['100.64.0.3', 'fd7a::3'],
+    online: true,
+    authorized: true,
+    exit_node_enabled: true,
+    key_expired: false,
+  }
+  const tailnetWith = (config: object) =>
+    render(
+      <TailscaleOverview
+        connectors={[connector({ kind: 'tailscale' })]}
+        summaries={{ c1: snapshot({ summary: tailscaleSummary, devices: [device, online] }) }}
+        config={{ ...config }}
+      />,
+    )
+
+  it('has as much on it as it is told to', () => {
+    const compact = tailnetWith({ density: 'compact' })
+
+    expect(compact).toContain('3 / 4')
+    expect(compact).not.toMatch(/lein-bar|router/)
+
+    expect(tailnetWith({})).toContain('75% online')
+    expect(tailnetWith({})).not.toContain('Key warnings')
+    expect(compact).toMatch(/Key warnings<\/dt>.*text-destructive">1</)
+    expect(tailnetWith({})).not.toContain('router')
+  })
+
+  it('lists devices with what there is to know at a glance', () => {
+    const html = tailnetWith({ density: 'detailed' })
+
+    expect(html).toContain('router')
+    expect(html).toContain('aria-label="Copy 100.64.0.3"')
+    expect(html).not.toContain('fd7a')
+    expect(html).toContain('Exit node<')
+    expect(html).not.toContain('>nas<')
+  })
+
+  it('lists those with an issue, or all of them', () => {
+    const issues = tailnetWith({ show_devices: true, device_filter: 'issues' })
+
+    expect(issues).toContain('>nas<')
+    expect(issues).toContain('Expired 2026-01-01')
+    expect(issues).toContain('Not approved')
+    expect(issues).not.toContain('>router<')
+    expect(tailnetWith({ show_devices: true, device_filter: 'all' })).toMatch(/>router<[^]*>nas</)
   })
 })
 

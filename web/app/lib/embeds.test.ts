@@ -177,6 +177,15 @@ describe('draftOf', () => {
     })
   })
 
+  it('is about the connector that the widget is about', () => {
+    const both = [connectorOf({ id: 'p1' }), connectorOf({ id: 'p2' })]
+    const source = (config: WidgetBody['config']) =>
+      sharePath(widgetOf('proxmox_overview', config), both)
+
+    expect(source({ connector_id: 'p2' })).toBe('/embeds?new=proxmox_overview&source=p2')
+    expect(source({ connector_id: 'gone' })).toBe('/embeds?new=proxmox_overview&source=p1')
+  })
+
   it('takes the group of the bookmarks along', () => {
     expect(sharePath(widgetOf('bookmarks', { group: 'Films & TV' }), [])).toBe(
       '/embeds?new=bookmarks&group=Films+%26+TV',

@@ -279,6 +279,52 @@ func (q *Queries) RecentSnapshots(ctx context.Context, arg RecentSnapshotsParams
 	return items, nil
 }
 
+const rollupMeans = `-- name: RollupMeans :many
+SELECT source_id, (sum(avg_val * sample_count) / sum(sample_count))::double precision AS mean
+FROM telemetry_rollups_hourly
+WHERE source_kind = $1 AND source_id = ANY($2::uuid[])
+  AND metric_key = $3 AND bucket >= $4::timestamptz
+GROUP BY source_id
+`
+
+type RollupMeansParams struct {
+	SourceKind string
+	SourceIds  []uuid.UUID
+	MetricKey  string
+	Since      time.Time
+}
+
+type RollupMeansRow struct {
+	SourceID uuid.UUID
+	Mean     float64
+}
+
+// An hour counts for as much as was measured in it.
+func (q *Queries) RollupMeans(ctx context.Context, arg RollupMeansParams) ([]RollupMeansRow, error) {
+	rows, err := q.db.Query(ctx, rollupMeans,
+		arg.SourceKind,
+		arg.SourceIds,
+		arg.MetricKey,
+		arg.Since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RollupMeansRow{}
+	for rows.Next() {
+		var i RollupMeansRow
+		if err := rows.Scan(&i.SourceID, &i.Mean); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rollupsSince = `-- name: RollupsSince :many
 SELECT source_kind, source_id, metric_key, bucket, avg_val, min_val, max_val, sample_count FROM telemetry_rollups_hourly
 WHERE source_kind = $1 AND source_id = $2 AND bucket >= $3::timestamptz

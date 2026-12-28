@@ -37,6 +37,7 @@ export default function Overview({ loaderData }: Route.ComponentProps) {
   const [params, setParams] = useSearchParams()
   const [open, setOpen] = useState<Open>(null)
   const { health, installation, widgets, bookmarks, connectors, summaries } = data
+  const systems = { connectors, summaries }
   const editing = params.has(EDIT_PARAM)
   const edited = open?.what === 'edit' && widgets?.find(({ id }) => id === open.id)
 
@@ -51,26 +52,27 @@ export default function Overview({ loaderData }: Route.ComponentProps) {
   function render(widget: WidgetBody) {
     switch (widget.kind) {
       case 'system_health':
-        return <SystemHealth health={health} installation={installation} />
+        return <SystemHealth health={health} installation={installation} config={widget.config} />
       case 'bookmarks':
         return (
           <Bookmarks
             bookmarks={bookmarks}
             group={groupOf(widget)}
+            config={widget.config}
             editing={editing}
             onChanged={() => reload(['bookmarks'])}
           />
         )
       case 'connector_summary':
-        return <ConnectorSummary connectors={connectors} />
+        return <ConnectorSummary {...systems} config={widget.config} />
       case 'proxmox_overview':
-        return <ProxmoxOverview connectors={connectors} summaries={summaries} />
+        return <ProxmoxOverview {...systems} config={widget.config} />
       case 'tailscale_overview':
-        return <TailscaleOverview connectors={connectors} summaries={summaries} />
+        return <TailscaleOverview {...systems} config={widget.config} />
       case 'grafana_alerts':
-        return <GrafanaAlerts connectors={connectors} summaries={summaries} />
+        return <GrafanaAlerts {...systems} config={widget.config} />
       case 'cliproxy_overview':
-        return <CLIProxyOverview connectors={connectors} summaries={summaries} />
+        return <CLIProxyOverview {...systems} config={widget.config} />
     }
   }
 
@@ -145,8 +147,10 @@ export default function Overview({ loaderData }: Route.ComponentProps) {
         <EditWidgetDialog
           widget={edited}
           groups={groupBookmarks(bookmarks ?? []).map(([name]) => name)}
+          connectors={connectors}
           onClose={() => setOpen(null)}
-          onSaved={() => void reload(['widgets'])}
+          // It may show more of its connectors now than was kept of them.
+          onSaved={() => void reload(['widgets', 'summaries'])}
         />
       )}
     </div>

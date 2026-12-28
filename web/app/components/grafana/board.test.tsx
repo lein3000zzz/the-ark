@@ -242,8 +242,14 @@ describe('the form', () => {
   })
 })
 
-const widget = (summary: object) =>
-  renderPage(<GrafanaAlerts connectors={[connector]} summaries={{ c1: snapshotOf({ summary }) }} />)
+const widget = (summary: object, config?: Record<string, unknown>, more: object = {}) =>
+  renderPage(
+    <GrafanaAlerts
+      connectors={[connector]}
+      summaries={{ c1: snapshotOf({ ...payload, summary, ...more }) }}
+      config={config}
+    />,
+  )
 
 describe('the widget', () => {
   it('sums up the alerts, with a link to them', () => {
@@ -253,6 +259,59 @@ describe('the widget', () => {
     expect(html).toContain('63% normal')
     expect(html).toContain('lein-bar')
     expect(html).toContain('1 / 2')
+  })
+
+  it('has only numbers when it is compact, and nothing new on it without a config', () => {
+    const compact = widget(payload.summary, { density: 'compact' })
+
+    expect(compact).toMatch(/Normal<\/dt><dd[^>]*>5</)
+    expect(compact).not.toMatch(/lein-bar|DiskFull|Nodes<|12\.3%/)
+    expect(widget(payload.summary, {})).toBe(widget(payload.summary))
+    expect(widget(payload.summary)).not.toMatch(/DiskFull|12\.3%|<h3/)
+  })
+
+  it('has alerts, metrics and dashboards when it is detailed', () => {
+    const alert = { ...payload.alerts[0]!, labels: { severity: 'critical' } }
+    const html = widget(payload.summary, { density: 'detailed' }, { alerts: [alert] })
+
+    expect(html).toContain('&lt;b&gt;DiskFull&lt;/b&gt;')
+    expect(html).toContain('title="Severity">critical<')
+    expect(html).toContain('href="https://grafana.example.com/alerting/grafana/r1/view"')
+    expect(html).toContain('for 1 h 0 min')
+    expect(html).toContain('12.3%')
+    expect(html).toContain('parse error')
+    expect(html).toContain('href="https://grafana.example.com/d/d1"')
+    expect(html).toContain('aria-label="Starred"')
+    expect(html).not.toContain('href="javascript')
+  })
+
+  it('draws a metric that has more than one value', () => {
+    const [cpu] = payload.queries
+    const queries = [{ ...cpu!, times: [1, 2], values: [1, null] }]
+
+    expect(widget(payload.summary, { show_metrics: true }, { queries })).toContain(
+      'aria-label="CPU over the last hour"',
+    )
+  })
+
+  it('lists what fires first, up to a number', () => {
+    const alerts = Array.from({ length: 7 }, (_, index) => ({
+      ...payload.alerts[1]!,
+      name: `rule-${index}`,
+      silenced: false,
+      state: index === 6 ? ('firing' as const) : ('pending' as const),
+    }))
+    const html = widget(payload.summary, { show_firing_list: true }, { alerts })
+
+    expect(html).toMatch(/rule-6[^]*rule-0[^]*rule-3/)
+    expect(html).not.toContain('rule-4')
+    expect(html).toContain('>2 more</a>')
+    expect(
+      widget(payload.summary, { show_firing_list: true, max_items: 10 }, { alerts }),
+    ).toContain('rule-4')
+    expect(widget(payload.summary, { show_firing_list: true }, { alerts: [] })).toContain(
+      'Nothing fires.',
+    )
   })
 
   it('has no bar when the rules are not known', () => {

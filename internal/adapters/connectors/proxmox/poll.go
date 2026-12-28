@@ -46,15 +46,18 @@ type resource struct {
 	MaxCPU     number `json:"maxcpu"`
 	Mem        number `json:"mem"`
 	MaxMem     number `json:"maxmem"`
-	Disk       number `json:"disk"`
-	MaxDisk    number `json:"maxdisk"`
-	Uptime     number `json:"uptime"`
-	NetIn      number `json:"netin"`
-	NetOut     number `json:"netout"`
-	DiskRead   number `json:"diskread"`
-	DiskWrite  number `json:"diskwrite"`
-	Template   number `json:"template"`
-	Shared     number `json:"shared"`
+	// MemHost is what a virtual machine takes up on its node, since Proxmox VE 9. Mem is what is
+	// in use inside of it, or the same as this if it does not say.
+	MemHost   number `json:"memhost"`
+	Disk      number `json:"disk"`
+	MaxDisk   number `json:"maxdisk"`
+	Uptime    number `json:"uptime"`
+	NetIn     number `json:"netin"`
+	NetOut    number `json:"netout"`
+	DiskRead  number `json:"diskread"`
+	DiskWrite number `json:"diskwrite"`
+	Template  number `json:"template"`
+	Shared    number `json:"shared"`
 }
 
 type usage struct {
@@ -138,23 +141,24 @@ func collect(resources []resource) payload {
 			found.Guests = append(found.Guests, guest{
 				VMID: int(row.VMID.whole()),
 				// The name is missing while the guest's node is offline.
-				Name:      cmp.Or(row.Name, fmt.Sprintf("%s/%d", row.Type, row.VMID.whole())),
-				Node:      row.Node,
-				Type:      row.Type,
-				Status:    cmp.Or(row.Status, "unknown"),
-				CPUPct:    rest.Percent(float64(row.CPU), 1),
-				CPUs:      float64(row.MaxCPU),
-				MemUsed:   row.Mem.whole(),
-				MemTotal:  row.MaxMem.whole(),
-				DiskUsed:  row.Disk.whole(),
-				DiskTotal: row.MaxDisk.whole(),
-				NetIn:     row.NetIn.whole(),
-				NetOut:    row.NetOut.whole(),
-				DiskRead:  row.DiskRead.whole(),
-				DiskWrite: row.DiskWrite.whole(),
-				UptimeSec: row.Uptime.whole(),
-				Tags:      split(row.Tags),
-				Template:  row.Template != 0,
+				Name:         cmp.Or(row.Name, fmt.Sprintf("%s/%d", row.Type, row.VMID.whole())),
+				Node:         row.Node,
+				Type:         row.Type,
+				Status:       cmp.Or(row.Status, "unknown"),
+				CPUPct:       rest.Percent(float64(row.CPU), 1),
+				CPUs:         float64(row.MaxCPU),
+				MemUsed:      row.Mem.whole(),
+				MemTotal:     row.MaxMem.whole(),
+				MemHostBytes: row.MemHost.whole(),
+				DiskUsed:     row.Disk.whole(),
+				DiskTotal:    row.MaxDisk.whole(),
+				NetIn:        row.NetIn.whole(),
+				NetOut:       row.NetOut.whole(),
+				DiskRead:     row.DiskRead.whole(),
+				DiskWrite:    row.DiskWrite.whole(),
+				UptimeSec:    row.Uptime.whole(),
+				Tags:         split(row.Tags),
+				Template:     row.Template != 0,
 			})
 		case "storage":
 			found.Storage = append(found.Storage, storagePool{

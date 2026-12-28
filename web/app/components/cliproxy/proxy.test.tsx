@@ -351,3 +351,90 @@ it('has a widget with the lowest quotas', () => {
   expect(html).toContain('1 / 2')
   expect(html).toContain('12%')
 })
+
+const widget = (config?: Record<string, unknown>, more: Partial<CLIProxyPayload> = {}) =>
+  renderPage(
+    <CLIProxyOverview
+      connectors={[connector]}
+      summaries={{ c1: snapshotOf({ ...payload, ...more }) }}
+      config={config}
+    />,
+  )
+
+describe('the widget', () => {
+  it('has nothing new on it without a config, and little when it is compact', () => {
+    expect(widget({})).toBe(widget())
+    expect(widget()).not.toMatch(/ada@example|€|big-1|<h3|Models/)
+
+    const compact = widget({ density: 'compact' })
+
+    expect(compact).toContain('4.5% left')
+    expect(compact).not.toContain('In flight')
+  })
+
+  it('has every quota, balance, account and model when it is detailed', () => {
+    const more = { ...quota, account_id: 'a2', account: 'Bob', group: 'Large', remaining_pct: 70 }
+    const html = widget({ density: 'detailed' }, { quotas: [more, ...payload.quotas] })
+
+    expect(html).toMatch(/4\.5% left[^]*Large · 5h[^]*70% left/)
+    expect(html).toContain('acme · Bob')
+    expect(html).toContain('resets in 2 h 0 min')
+    expect(html).toContain('Rolling window')
+    // The window of an account that is off.
+    expect(html).not.toContain('Small models')
+    expect(html).toContain('€1,234.50')
+    expect(html).toContain('aria-label="In flight by provider"')
+    expect(html).toMatch(/Models<\/dt><dd[^>]*>2</)
+    expect(html).toContain('1 of 2 available')
+    expect(html).toContain('big-1 · 1 of 2 accounts · again in 10 min')
+    expect(html).toContain('Cooling down')
+    expect(html).toContain('Tried again in 30 min · 1 model cooling down')
+    expect(html).toContain('acme · pro · Tier 3')
+    expect(html).toContain('32 requests in the last hour, 2 failed')
+  })
+
+  it('lists the accounts with a problem first, up to a number', () => {
+    const accounts = Array.from({ length: 12 }, (_, index) => ({
+      ...account,
+      id: `a${index}`,
+      label: `user-${index}`,
+      requests: index,
+      status: index === 0 ? ('error' as const) : ('active' as const),
+    }))
+    const summary = { ...payload.summary, accounts_total: 40 }
+    const html = widget({ show_accounts: true }, { accounts, summary })
+
+    expect(html).toMatch(/user-0[^]*user-11[^]*user-8/)
+    expect(html).not.toContain('user-7')
+    expect(html).toContain('>35 more</a>')
+    expect(html).toContain('href="/cliproxy?connector=c1&amp;tab=accounts"')
+    expect(widget({ show_accounts: true, max_items: 20 }, { accounts, summary })).toContain(
+      '>28 more</a>',
+    )
+  })
+
+  it('goes by the lowest quotas until the others are there', () => {
+    const html = widget({ density: 'detailed' }, { quotas: undefined, accounts: undefined })
+
+    expect(html).toContain('4.5% left')
+    expect(html).not.toContain('Rolling window')
+  })
+
+  it('does not make up how many models there are', () => {
+    const summary = { ...payload.summary, models_total: null }
+
+    expect(widget({ show_models: true }, { summary })).toContain('big-1')
+    expect(widget({ show_models: true }, { summary })).not.toContain('available')
+    expect(widget({ show_models: true }, { summary, models: [] })).toContain('is not known')
+  })
+
+  it('says when there is nothing', () => {
+    const none = { quotas: [], accounts: [], models: [] }
+    const html = widget({ density: 'detailed' }, none)
+
+    expect(html).toContain('No quota is known.')
+    expect(html).toContain('No provider says')
+    expect(html).toContain('None is cooling down.')
+    expect(html).toContain('no accounts that someone signed in to')
+  })
+})

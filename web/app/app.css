@@ -6,6 +6,7 @@
 
 :root {
   --accent-h: 195;
+  --lein-glow: 0.5;
 }
 
 /* The palette's colours as utilities: bg-background, text-muted-foreground, border-border. */

@@ -1,23 +1,37 @@
-import { ArrowLeft, ArrowRight, ChartLine, Pencil, Plus, RefreshCw } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { createBrowserClient, PROBE_TIMEOUT_MS, type BookmarkBody } from '~/api/client'
-import { Sparkline } from '~/components/charts/sparkline'
+import { createBrowserClient, type BookmarkBody, type WidgetBody } from '~/api/client'
 import { StateChip } from '~/components/state-chip'
 import { formatLatency, formatTime } from '~/lib/health'
 import { webAddress } from '~/lib/links'
 import { groupBookmarks } from '~/lib/overview'
 import { useApi } from '~/lib/use-api'
 import { useArrangement } from '~/lib/use-arrangement'
-import { useLiveState } from '~/lib/use-events'
+import { useNow } from '~/lib/use-now'
+import { displayOf } from '~/lib/widget-config'
 
 import { BookmarkDialog } from './bookmark-dialog'
+import {
+  Buttons,
+  CertificateChip,
+  Checks,
+  Icon,
+  IconButton,
+  isProbed,
+  Uptime,
+  useProbe,
+  type BookmarkProps,
+} from './bookmark-parts'
 import { HistoryDialog } from './history-dialog'
+import { StatusRow } from './status-row'
 
 interface BookmarksProps {
   bookmarks: BookmarkBody[] | null
   /** The only group to show, or nothing for all of them. */
   group?: string
+  /** What was chosen for the widget. Without it, it looks as a new one does. */
+  config?: WidgetBody['config']
   /** Whether the overview is being rearranged, and the bookmarks with it. */
   editing: boolean
   /** Loads the bookmarks again, and waits until they are there. */
@@ -26,7 +40,7 @@ interface BookmarksProps {
 
 type Open = { what: 'new' } | { what: 'edit' | 'history'; id: string } | null
 
-export function Bookmarks({ bookmarks: saved, group, editing, onChanged }: BookmarksProps) {
+export function Bookmarks({ bookmarks: saved, group, config, editing, onChanged }: BookmarksProps) {
   const [open, setOpen] = useState<Open>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const { run } = useApi()
@@ -45,6 +59,11 @@ export function Bookmarks({ bookmarks: saved, group, editing, onChanged }: Bookm
     },
     onChanged,
   )
+
+  const now = useNow(lastCheck(saved ?? []))
+  const { settings } = displayOf('bookmarks', config)
+  const board = settings.layout === 'status'
+  const Item = board ? StatusRow : Card
 
   // A card that is moved loses the focus.
   useEffect(() => {
@@ -89,11 +108,19 @@ export function Bookmarks({ bookmarks: saved, group, editing, onChanged }: Bookm
         <section key={name} className="grid gap-2" aria-label={name}>
           {!group && <h3 className="text-xs text-muted-foreground">{name}</h3>}
           {/* As many columns as the widget has room for, however wide it is. */}
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3">
+          <ul
+            className={
+              board
+                ? '@container divide-y divide-border'
+                : 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3'
+            }
+          >
             {entries.map((bookmark, index) => (
-              <Card
+              <Item
                 key={bookmark.id}
                 bookmark={bookmark}
+                settings={settings}
+                now={now}
                 onEdit={() => setOpen({ what: 'edit', id: bookmark.id })}
                 onHistory={() => setOpen({ what: 'history', id: bookmark.id })}
                 onProbed={() => void onChanged()}
@@ -118,7 +145,7 @@ export function Bookmarks({ bookmarks: saved, group, editing, onChanged }: Bookm
                     </IconButton>
                   </>
                 )}
-              </Card>
+              </Item>
             ))}
           </ul>
         </section>
@@ -168,45 +195,22 @@ function placeOf(order: string[], id: string): number {
   return place < 0 ? order.length : place
 }
 
-interface CardProps {
-  bookmark: BookmarkBody
-  onEdit: () => void
-  onHistory: () => void
-  onProbed: () => void
-  children: ReactNode
-}
-
-function Card({ bookmark, onEdit, onHistory, onProbed, children }: CardProps) {
-  const live = useLiveState()
-  const { busy, run } = useApi()
-  const [failure, setFailure] = useState<string | null>(null)
-  const { title, description, last, recent } = bookmark
-  const probed = bookmark.probe.type !== 'none'
-  const line = useMemo(
-    () => ({
-      times: recent.map(({ at }) => Date.parse(at) / 1000),
-      values: recent.map(({ latency_ms }) => latency_ms),
-    }),
-    [recent],
-  )
-
-  async function probe() {
-    const outcome = await run(() =>
-      createBrowserClient(PROBE_TIMEOUT_MS).POST('/api/v1/bookmarks/{id}/probe', {
-        params: { path: { id: bookmark.id } },
-      }),
+/** When anything was last checked. What is shown of a certificate goes by it at first. */
+const lastCheck = (bookmarks: BookmarkBody[]): string =>
+  bookmarks
+    .flatMap(({ last }) => (last ? [last.checked_at] : []))
+    .reduce(
+      (latest, at) => (Date.parse(at) > Date.parse(latest) ? at : latest),
+      '1970-01-01T00:00:00Z',
     )
 
-    setFailure(outcome && !outcome.ok ? outcome.message : null)
-
-    // The result comes with the live events, as that of every other probe does.
-    if (outcome?.ok && live !== 'live') {
-      onProbed()
-    }
-  }
+function Card({ bookmark, settings, now, onEdit, onHistory, onProbed, children }: BookmarkProps) {
+  const { busy, failure, probe } = useProbe(bookmark.id, onProbed)
+  const { title, description, last, recent, uptime_24h_pct: uptime } = bookmark
+  const probed = isProbed(bookmark)
 
   return (
-    <li className="relative grid content-start gap-2 rounded-(--radius) border border-border p-3 hover:border-muted-foreground">
+    <li className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-(--radius) border border-border p-3 hover:border-muted-foreground">
       <div className="flex items-start gap-3">
         <Icon icon={bookmark.icon} title={title} />
         <div className="min-w-0 flex-1">
@@ -219,7 +223,7 @@ function Card({ bookmark, onEdit, onHistory, onProbed, children }: CardProps) {
           >
             {title}
           </a>
-          {description && (
+          {settings.show_descriptions && description && (
             <p className="truncate text-xs text-muted-foreground" title={description}>
               {description}
             </p>
@@ -229,17 +233,28 @@ function Card({ bookmark, onEdit, onHistory, onProbed, children }: CardProps) {
       </div>
       {probed && (
         <>
-          <p className="text-xs text-muted-foreground">
-            {last?.latency_ms != null && (
-              <span className="text-foreground">{formatLatency(last.latency_ms)}</span>
-            )}
-            {last?.latency_ms != null && ' · '}
-            {last ? `checked at ${formatTime(last.checked_at)}` : 'Not checked yet'}
-          </p>
-          {last?.reason && <p className="text-xs break-words text-destructive">{last.reason}</p>}
-          {line.times.length > 1 && (
-            <Sparkline data={line} label={`Latency of the last ${line.times.length} checks`} />
+          {settings.show_latency && (
+            <p className="text-xs text-muted-foreground">
+              {last?.latency_ms != null && (
+                <span className="text-foreground">{formatLatency(last.latency_ms)}</span>
+              )}
+              {last?.latency_ms != null && ' · '}
+              {last ? `checked at ${formatTime(last.checked_at)}` : 'Not checked yet'}
+            </p>
           )}
+          {(settings.show_uptime || settings.show_tls) && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
+              {settings.show_uptime && uptime !== undefined && (
+                <span>
+                  <Uptime percent={uptime} />
+                  <span aria-hidden> in 24 h</span>
+                </span>
+              )}
+              {settings.show_tls && <CertificateChip expires={last?.tls_expires_at} now={now} />}
+            </p>
+          )}
+          {last?.reason && <p className="text-xs break-words text-destructive">{last.reason}</p>}
+          {settings.show_sparklines && <Checks recent={recent} />}
         </>
       )}
       {failure && (
@@ -248,63 +263,16 @@ function Card({ bookmark, onEdit, onHistory, onProbed, children }: CardProps) {
         </p>
       )}
       <div className="relative z-1 flex flex-wrap gap-1 justify-self-start">
-        {children}
-        {probed && (
-          <>
-            <IconButton label={`Check ${title} now`} busy={busy} onClick={() => void probe()}>
-              <RefreshCw size={13} aria-hidden />
-            </IconButton>
-            <IconButton label={`Latency of ${title} over time`} onClick={onHistory}>
-              <ChartLine size={13} aria-hidden />
-            </IconButton>
-          </>
-        )}
-        <IconButton label={`Edit ${title}`} onClick={onEdit}>
-          <Pencil size={13} aria-hidden />
-        </IconButton>
+        <Buttons
+          bookmark={bookmark}
+          busy={busy}
+          onProbe={() => void probe()}
+          onEdit={onEdit}
+          onHistory={onHistory}
+        >
+          {children}
+        </Buttons>
       </div>
     </li>
-  )
-}
-
-function Icon({ icon, title }: { icon: string; title: string }) {
-  const picture = webAddress(icon)
-
-  return (
-    <span className="grid size-8 shrink-0 place-items-center overflow-hidden text-lg" aria-hidden>
-      {picture ? (
-        <img src={picture} alt="" className="size-7 object-contain" referrerPolicy="no-referrer" />
-      ) : (
-        <span className="max-w-full truncate">{icon || title.slice(0, 1).toUpperCase()}</span>
-      )}
-    </span>
-  )
-}
-
-interface IconButtonProps {
-  label: string
-  busy?: boolean
-  /** Shown as not possible now. It keeps the focus, which a disabled button would lose. */
-  disabled?: boolean
-  /** A name to find the button by, for giving the focus back to it. */
-  control?: string
-  onClick: () => void
-  children: ReactNode
-}
-
-function IconButton({ label, busy, disabled, control, onClick, children }: IconButtonProps) {
-  return (
-    <button
-      type="button"
-      className="lein-button lein-button-quiet lein-button-icon lein-button-small"
-      aria-label={label}
-      title={label}
-      aria-busy={busy}
-      aria-disabled={disabled}
-      data-control={control}
-      onClick={onClick}
-    >
-      {!busy && children}
-    </button>
   )
 }

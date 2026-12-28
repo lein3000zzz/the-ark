@@ -147,6 +147,25 @@ func (s *Store) RollupsSince(
 	}))
 }
 
+// RollupMeans returns the mean of one metric for each source that has any.
+func (s *Store) RollupMeans(
+	ctx context.Context, kind domain.SourceKind, ids []uuid.UUID, key string, since time.Time,
+) (map[uuid.UUID]float64, error) {
+	rows, err := s.queries.RollupMeans(ctx, sqlcgen.RollupMeansParams{
+		SourceKind: string(kind), SourceIds: ids, MetricKey: key, Since: since,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	means := make(map[uuid.UUID]float64, len(rows))
+	for _, row := range rows {
+		means[row.SourceID] = row.Mean
+	}
+
+	return means, nil
+}
+
 // DeleteTelemetry removes everything measured of a source.
 func (s *Store) DeleteTelemetry(ctx context.Context, kind domain.SourceKind, id uuid.UUID) error {
 	// One after the other, as a transaction that has failed takes no more statements.

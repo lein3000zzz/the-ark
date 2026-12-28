@@ -2,6 +2,7 @@
 package bookmarks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -54,12 +55,17 @@ type Entry struct {
 	Last *domain.Snapshot
 	// Recent are the last few, the oldest first.
 	Recent []domain.Snapshot
+	// UptimePct is how much of the last day the service was up, or nil when it was not looked at.
+	UptimePct *float64
 }
 
 // report is what a snapshot of a bookmark has in its payload.
 type report struct {
-	HTTPStatus int    `json:"http_status,omitempty"`
-	Reason     string `json:"reason,omitempty"`
+	StatusCode int `json:"status_code,omitempty"`
+	// HTTPStatus is what StatusCode was called before.
+	HTTPStatus   int        `json:"http_status,omitempty"`
+	TLSExpiresAt *time.Time `json:"tls_expires_at,omitempty"`
+	Reason       string     `json:"reason,omitempty"`
 }
 
 // ResultOf reads a snapshot of a bookmark.
@@ -70,10 +76,11 @@ func ResultOf(snapshot domain.Snapshot) Result {
 	_ = json.Unmarshal(snapshot.Payload, &details)
 
 	return Result{
-		Status:     snapshot.Status,
-		LatencyMS:  snapshot.LatencyMS,
-		HTTPStatus: details.HTTPStatus,
-		Reason:     details.Reason,
+		Status:       snapshot.Status,
+		LatencyMS:    snapshot.LatencyMS,
+		HTTPStatus:   cmp.Or(details.StatusCode, details.HTTPStatus),
+		TLSExpiresAt: details.TLSExpiresAt,
+		Reason:       details.Reason,
 	}
 }
 
@@ -98,6 +105,7 @@ func (s *Service) entries(ctx context.Context, bookmarks []domain.Bookmark) ([]E
 
 	last := map[uuid.UUID]*domain.Snapshot{}
 	recent := map[uuid.UUID][]domain.Snapshot{}
+	uptime := map[uuid.UUID]float64{}
 
 	if len(probed) > 0 {
 		snapshots, err := s.store.LatestSnapshots(ctx, domain.SourceBookmark, probed)
@@ -116,14 +124,38 @@ func (s *Service) entries(ctx context.Context, bookmarks []domain.Bookmark) ([]E
 		for _, snapshot := range snapshots {
 			recent[snapshot.SourceID] = append(recent[snapshot.SourceID], snapshot)
 		}
+
+		if uptime, err = s.uptime(ctx, probed); err != nil {
+			return nil, err
+		}
 	}
 
 	entries := make([]Entry, len(bookmarks))
 	for i, bookmark := range bookmarks {
 		entries[i] = Entry{Bookmark: bookmark, Last: last[bookmark.ID], Recent: recent[bookmark.ID]}
+
+		if share, ok := uptime[bookmark.ID]; ok {
+			entries[i].UptimePct = &share
+		}
 	}
 
 	return entries, nil
+}
+
+// uptime returns how much of the last day the services were up, in percent, for those that were
+// looked at.
+func (s *Service) uptime(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]float64, error) {
+	shares, err := s.store.RollupMeans(
+		ctx, domain.SourceBookmark, ids, domain.MetricUp, s.now().Add(-domain.UptimeWindow))
+	if err != nil {
+		return nil, fmt.Errorf("read uptime: %w", err)
+	}
+
+	for id, share := range shares {
+		shares[id] = domain.UptimePct(share)
+	}
+
+	return shares, nil
 }
 
 // History returns how a bookmark's service has been doing over time.
@@ -423,7 +455,9 @@ func (s *Service) probe(ctx context.Context, id uuid.UUID) (domain.Snapshot, err
 
 // record stores a result, unless the bookmark now leads somewhere else than what was probed.
 func (s *Service) record(ctx context.Context, probed domain.Bookmark, result Result) (domain.Snapshot, error) {
-	payload, err := json.Marshal(report{HTTPStatus: result.HTTPStatus, Reason: result.Reason})
+	payload, err := json.Marshal(report{
+		StatusCode: result.HTTPStatus, TLSExpiresAt: result.TLSExpiresAt, Reason: result.Reason,
+	})
 	if err != nil {
 		return domain.Snapshot{}, fmt.Errorf("encode probe: %w", err)
 	}
@@ -458,7 +492,16 @@ func (s *Service) record(ctx context.Context, probed domain.Bookmark, result Res
 		return domain.Snapshot{}, err
 	}
 
-	s.events.Publish(domain.Event{Kind: domain.EventBookmarkProbe, Snapshot: &snapshot, Reason: result.Reason})
+	event := domain.Event{Kind: domain.EventBookmarkProbe, Snapshot: &snapshot, Reason: result.Reason}
+
+	// The probe is stored and counts, whether or not this can be read. The pages keep what they have.
+	if uptime, err := s.uptime(ctx, []uuid.UUID{probed.ID}); err == nil {
+		if share, ok := uptime[probed.ID]; ok {
+			event.UptimePct = &share
+		}
+	}
+
+	s.events.Publish(event)
 
 	return snapshot, nil
 }

@@ -281,6 +281,25 @@ export function filterAccounts(accounts: CLIProxyAccount[], query: string): CLIP
   })
 }
 
+const URGENCY: Record<CLIProxyAccount['status'], number> = {
+  error: 0,
+  cooldown: 1,
+  active: 2,
+  disabled: 3,
+}
+
+/** The accounts for a short list: those with a problem first, then those with the most to do. */
+export const listedAccounts = (accounts: CLIProxyAccount[]): CLIProxyAccount[] =>
+  accounts.toSorted((a, b) => URGENCY[a.status] - URGENCY[b.status] || b.requests - a.requests)
+
+/** The windows of every account that is on, by provider, what has the least left first. */
+export const listedQuotas = (quotas: CLIProxyQuota[]): CLIProxyQuota[] =>
+  quotas
+    .filter(({ disabled }) => !disabled)
+    .toSorted(
+      (a, b) => a.provider.localeCompare(b.provider, 'en') || a.remaining_pct - b.remaining_pct,
+    )
+
 export type ModelState = 'all' | 'available' | 'cooling' | 'excluded'
 
 /** Whether a model is in a state. It can be in several, as each account has its own. */

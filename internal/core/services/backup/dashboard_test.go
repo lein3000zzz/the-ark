@@ -104,7 +104,7 @@ func TestDashboardRoundTrip(t *testing.T) {
 
 	result, err := to.apply(t, file)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"mail", "bookmarks", "widgets", "connectors", "security"}, result.Sections)
+	assert.Equal(t, []string{"mail", "bookmarks", "connectors", "widgets", "security"}, result.Sections)
 	assert.Equal(t, []string{"Home"}, result.IncompleteConnectors)
 
 	for _, kind := range []domain.EventKind{
@@ -140,6 +140,37 @@ func TestDashboardRoundTrip(t *testing.T) {
 	entries, err := to.store.AuditPage(t.Context(), 0, 1)
 	require.NoError(t, err)
 	assert.NotContains(t, fmt.Sprintf("%+v", entries), "token")
+}
+
+// How a widget looks is kept, and it stays about the same connector where that has another ID.
+func TestWidgetsStayAboutTheirConnector(t *testing.T) {
+	t.Parallel()
+
+	from, to := newFixture(t), newFixture(t)
+	_, there := from.fill(t)
+	_, here := to.fill(t)
+	require.NotEqual(t, there.ID, here.ID)
+
+	gone := uuid.NewString()
+	config := `{"density":"detailed","guest_filter":"all","max_items":10,"show_nodes":false,"connector_id":%q}`
+
+	for _, id := range []string{there.ID.String(), gone, "odd"} {
+		_, err := from.widgets.Create(t.Context(), domain.Widget{
+			Kind: domain.WidgetProxmox, Title: "Home", Config: json.RawMessage(fmt.Sprintf(config, id)),
+		})
+		require.NoError(t, err)
+	}
+
+	_, err := to.apply(t, from.export(t))
+	require.NoError(t, err)
+
+	list, err := to.widgets.List(t.Context())
+	require.NoError(t, err)
+	require.Len(t, list, 6)
+
+	for i, id := range []string{here.ID.String(), gone, "odd"} {
+		assert.JSONEq(t, fmt.Sprintf(config, id), string(list[3+i].Config))
+	}
 }
 
 func TestImportOverItselfKeepsProbesAndSecrets(t *testing.T) {

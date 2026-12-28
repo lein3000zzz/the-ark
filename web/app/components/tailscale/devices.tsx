@@ -169,7 +169,8 @@ function Cells({ device }: { device: TailscaleDevice }) {
   )
 }
 
-function KeyState({ device }: { device: TailscaleDevice }) {
+/** Until when the key of a device is good. */
+export function KeyState({ device }: { device: TailscaleDevice }) {
   if (device.key_expiry_disabled || !device.expires) {
     return <span className="text-muted-foreground">Does not expire</span>
   }

@@ -289,6 +289,39 @@ func TestPoll(t *testing.T) {
 	}, metrics(result))
 }
 
+// What a virtual machine takes up on its node is known since Proxmox VE 9.
+func TestMemoryOnTheHost(t *testing.T) {
+	t.Parallel()
+
+	c := newCluster(t)
+	c.answer("GET /api2/json/cluster/resources", text(`{"data":[
+		{"type":"node","node":"pve1.lan","status":"online","cpu":0.1,"maxcpu":4,"mem":1,"maxmem":4},
+		{"type":"qemu","vmid":1,"name":"balloon","node":"pve1.lan","status":"running","mem":1024,"memhost":4096,"maxmem":8192},
+		{"type":"qemu","vmid":2,"name":"text","node":"pve1.lan","status":"running","mem":"4096","memhost":"4096","maxmem":4096},
+		{"type":"qemu","vmid":3,"name":"older","node":"pve1.lan","status":"running","mem":1024,"maxmem":4096},
+		{"type":"qemu","vmid":4,"name":"odd","node":"pve1.lan","status":"stopped","mem":0,"memhost":null,"maxmem":4096},
+		{"type":"lxc","vmid":5,"name":"lxc","node":"pve1.lan","status":"running","mem":64,"memhost":0,"maxmem":128}
+	]}`))
+
+	result, payload := c.poll(t, "")
+
+	guests := payload["guests"].([]any)
+	require.Len(t, guests, 5)
+
+	for i, want := range []any{4096.0, 4096.0, nil, nil, nil} {
+		assert.Equal(t, want, guests[i].(object)["mem_host"], guests[i].(object)["name"])
+	}
+
+	assert.InDelta(t, 1024, guests[0].(object)["mem_used"], 0, "what the guest itself says stays apart")
+
+	for _, config := range []domain.EmbedConfig{{}, {ShowNames: true}} {
+		_, raw := embedtest.Show(t, domain.EmbedProxmox, config, c.config(""), result)
+		assert.NotContains(t, raw, "mem_host")
+		assert.NotContains(t, raw, "4096")
+		assert.NotContains(t, raw, "balloon")
+	}
+}
+
 func TestPollWithANodeOffline(t *testing.T) {
 	t.Parallel()
 

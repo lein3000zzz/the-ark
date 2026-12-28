@@ -91,6 +91,27 @@ export function filterDevices(
   })
 }
 
+/** The same order on the server and in every browser. */
+const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b)
+
+/** The devices for a short list: those that are online first, by name. */
+export function listedDevices(
+  devices: TailscaleDevice[],
+  which: 'online' | 'issues' | 'all',
+): TailscaleDevice[] {
+  return devices
+    .filter((device) => (which === 'issues' ? hasIssue(device) : FITS[which](device)))
+    .toSorted(
+      (a, b) =>
+        Number(b.online) - Number(a.online) ||
+        compareText(a.hostname, b.hostname) ||
+        compareText(a.id, b.id),
+    )
+}
+
+/** Whether someone has to do something about a device. */
+const hasIssue = (device: TailscaleDevice): boolean => FITS.expiring(device) || !device.authorized
+
 /** How many keys someone has to look at. */
 export const keyWarnings = ({ keys_expired, keys_expiring_soon }: TailscaleSummary): number =>
   keys_expired + keys_expiring_soon

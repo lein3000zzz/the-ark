@@ -13,6 +13,7 @@ import {
 } from '~/api/client'
 
 import type { LiveEvent } from './live'
+import { neededParts } from './widget-config'
 
 /** What the overview shows. A part is null when it could not be loaded. */
 export interface OverviewData {
@@ -24,7 +25,7 @@ export interface OverviewData {
   summaries: Summaries | null
 }
 
-/** The last snapshot of each connector, with the summary alone, or null if it was not loaded. */
+/** The last snapshot of each connector, with what the widgets show, or null if it was not loaded. */
 export type Summaries = Record<string, SnapshotBody | null>
 
 /** The parts that change while the page is open. */
@@ -81,7 +82,7 @@ async function fetchSummaries(client: ApiClient): Promise<Summaries | null> {
 
         const { snapshot } = outcome.data
 
-        return snapshot ? [[id, summaryOnly(snapshot)] as const] : []
+        return snapshot ? [[id, snapshot] as const] : []
       }),
   )
 
@@ -100,14 +101,42 @@ export function mergeOverview(data: OverviewData, fresh: Partial<OverviewData>):
       ]),
     )
 
-  return { ...data, ...loaded, ...(summaries && { summaries }) }
+  return trimmed({ ...data, ...loaded, ...(summaries && { summaries }) })
 }
 
-/** Without the lists of machines, which may be long and are for the connector's own page. */
-function summaryOnly(snapshot: SnapshotBody): SnapshotBody {
-  const { summary } = snapshot.payload
+/**
+ * Without what no widget shows, such as the lists of machines. They may be long, and most of the
+ * time they are only for the connector's own page.
+ */
+function trimmed(data: OverviewData): OverviewData {
+  const { widgets, connectors, summaries } = data
 
-  return { ...snapshot, payload: summary === undefined ? {} : { summary } }
+  return {
+    ...data,
+    summaries:
+      summaries &&
+      Object.fromEntries(
+        Object.entries(summaries).map(([id, snapshot]) => {
+          const connector = connectors?.find((candidate) => candidate.id === id)
+
+          // One that was added a moment ago is not listed yet, and what it is not known.
+          return [
+            id,
+            snapshot && connector ? withParts(snapshot, neededParts(widgets, connector)) : snapshot,
+          ]
+        }),
+      ),
+  }
+}
+
+/** It stays the same object if there is nothing to leave out. */
+function withParts(snapshot: SnapshotBody, parts: string[]): SnapshotBody {
+  const entries = Object.entries(snapshot.payload)
+  const kept = entries.filter(([name]) => parts.includes(name))
+
+  return kept.length === entries.length
+    ? snapshot
+    : { ...snapshot, payload: Object.fromEntries(kept) }
 }
 
 export async function fetchOverview(client: ApiClient): Promise<OverviewData> {
@@ -120,7 +149,7 @@ export async function fetchOverview(client: ApiClient): Promise<OverviewData> {
     fetchPart(client, 'summaries'),
   ])
 
-  return { health, installation, widgets, bookmarks, connectors, summaries }
+  return trimmed({ health, installation, widgets, bookmarks, connectors, summaries })
 }
 
 /** Which parts an event says to load again. */
@@ -133,7 +162,8 @@ export function staleParts(event: LiveEvent): LivePart[] {
     case 'connector.changed':
       return ['connectors', 'summaries']
     case 'widget.changed':
-      return ['widgets']
+      // One that was changed may show more of its connectors. In another order, they do not.
+      return event.data.action === 'reordered' ? ['widgets'] : ['widgets', 'summaries']
     default:
       return []
   }
@@ -145,11 +175,11 @@ export function applyEvent(data: OverviewData, event: LiveEvent): OverviewData {
     case 'bookmark.probe':
       return { ...data, bookmarks: data.bookmarks && withProbe(data.bookmarks, event.data) }
     case 'connector.snapshot':
-      return {
+      return trimmed({
         ...data,
         connectors: data.connectors && withSnapshot(data.connectors, event.data),
         summaries: data.summaries && withSummary(data.summaries, event.data),
-      }
+      })
     default:
       return data
   }
@@ -157,7 +187,7 @@ export function applyEvent(data: OverviewData, event: LiveEvent): OverviewData {
 
 export function withProbe(
   bookmarks: BookmarkBody[],
-  { bookmark_id, probe }: LiveEvents['bookmark.probe'],
+  { bookmark_id, probe, uptime_24h_pct }: LiveEvents['bookmark.probe'],
 ): BookmarkBody[] {
   return bookmarks.map((bookmark) => {
     if (bookmark.id !== bookmark_id || isOlder(probe.checked_at, bookmark.last?.checked_at)) {
@@ -166,7 +196,12 @@ export function withProbe(
 
     const point = { at: probe.checked_at, latency_ms: probe.latency_ms }
 
-    return { ...bookmark, last: probe, recent: [...bookmark.recent, point].slice(-RECENT_PROBES) }
+    return {
+      ...bookmark,
+      last: probe,
+      recent: [...bookmark.recent, point].slice(-RECENT_PROBES),
+      uptime_24h_pct: uptime_24h_pct ?? bookmark.uptime_24h_pct,
+    }
   })
 }
 
@@ -176,7 +211,7 @@ function withSummary(
 ): Summaries {
   return isOlder(snapshot.recorded_at, summaries[connector_id]?.recorded_at)
     ? summaries
-    : { ...summaries, [connector_id]: summaryOnly(snapshot) }
+    : { ...summaries, [connector_id]: snapshot }
 }
 
 export function withSnapshot(
