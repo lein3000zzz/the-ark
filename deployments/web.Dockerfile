@@ -4,7 +4,7 @@
 #   docker build -f deployments/web.Dockerfile -t the-ark-web .
 # The build runs on the builder's own platform. What it leaves is JavaScript alone, which
 # the image of any platform can run.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine AS build
 
 WORKDIR /src
 
@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY web ./
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
