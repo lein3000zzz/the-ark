@@ -19,6 +19,9 @@ const (
 	EventEmbedChanged      EventKind = "embed.changed"
 	// EventUpdateChanged means that there is another release, or that an update moved on.
 	EventUpdateChanged EventKind = "update.changed"
+	// EventAlertChanged means that something fired, is over or was muted, or that a rule or a channel
+	// changed.
+	EventAlertChanged EventKind = "alert.changed"
 	// EventResync means that events were left out, so whoever listens has to load again what
 	// they show.
 	EventResync EventKind = "resync"

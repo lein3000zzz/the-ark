@@ -41,6 +41,17 @@ const (
 	AuditUpdateStarted       = "system.update.start"
 	AuditUpdateFinished      = "system.update.finish"
 	AuditUpdateNotices       = "settings.updates.updated"
+	AuditAlertChannelCreated = "alert.channel.created"
+	AuditAlertChannelUpdated = "alert.channel.updated"
+	AuditAlertChannelDeleted = "alert.channel.deleted"
+	AuditAlertChannelLinked  = "alert.channel.linked"
+	AuditAlertChannelParted  = "alert.channel.unlinked"
+	AuditAlertRuleCreated    = "alert.rule.created"
+	AuditAlertRuleUpdated    = "alert.rule.updated"
+	AuditAlertRuleDeleted    = "alert.rule.deleted"
+	AuditAlertMuted          = "alert.muted"
+	AuditAlertUnmuted        = "alert.unmuted"
+	AuditAlertSettings       = "settings.alerts.updated"
 )
 
 // What an entry can be about.
@@ -54,6 +65,9 @@ const (
 	TargetConnector     = "connector"
 	TargetEmbed         = "embed"
 	TargetRelease       = "release"
+	TargetAlertChannel  = "alert_channel"
+	TargetAlertRule     = "alert_rule"
+	TargetAlertIncident = "alert_incident"
 )
 
 // How many entries one page of the audit log has.

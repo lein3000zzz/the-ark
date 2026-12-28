@@ -36,6 +36,1102 @@
         ],
         "type": "object"
       },
+      "AlertChannelBody": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The id of its plugin",
+            "type": "string"
+          },
+          "last_error": {
+            "description": "Why the last message could not be sent, or empty",
+            "type": "string"
+          },
+          "last_sent_at": {
+            "description": "Null before the first message",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkable": {
+            "description": "Whether a chat has to be linked to it before anything can be sent",
+            "type": "boolean"
+          },
+          "linked_to": {
+            "description": "The name of the chat that is linked. Missing if there is none",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "secret_fields": {
+            "description": "The names of the credentials that are saved",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "enabled",
+          "config",
+          "secret_fields",
+          "linkable",
+          "last_error",
+          "last_sent_at",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "AlertChannelList": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/AlertChannelBody"
+            },
+            "type": "array"
+          },
+          "kinds": {
+            "description": "The plugins that there can be channels of",
+            "items": {
+              "$ref": "#/components/schemas/PluginManifest"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "channels",
+          "kinds"
+        ],
+        "type": "object"
+      },
+      "AlertChannelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {},
+            "description": "The fields are those of the config_schema of the plugin",
+            "type": "object"
+          },
+          "enabled": {
+            "description": "Whether anything is sent to it, which is so unless this says otherwise",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "The id of a plugin of the category alert_channel",
+            "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+            "patternDescription": "the name of a kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "additionalProperties": {},
+            "description": "The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. One that is empty or missing keeps the saved one, and null removes it",
+            "type": "object",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AlertChannelSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "additionalProperties": {},
+            "description": "The fields are those of the config_schema of the plugin",
+            "type": "object"
+          },
+          "enabled": {
+            "description": "Whether anything is sent to it, which is so unless this says otherwise",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "additionalProperties": {},
+            "description": "The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. One that is empty or missing keeps the saved one, and null removes it",
+            "type": "object",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "AlertIncidentBody": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "entity_label": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mute_until_recovered": {
+            "description": "Whether it is muted until it is over",
+            "type": "boolean"
+          },
+          "muted_until": {
+            "description": "Until when what goes on is muted by itself, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_at": {
+            "description": "Null while it goes on",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rule_id": {
+            "description": "Null once the rule is gone",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rule_name": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_kind": {
+            "enum": [
+              "bookmark",
+              "connector",
+              "ark"
+            ],
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "firing",
+              "resolved"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rule_id",
+          "rule_name",
+          "severity",
+          "source_kind",
+          "source_id",
+          "source_name",
+          "entity",
+          "entity_label",
+          "status",
+          "summary",
+          "detail",
+          "started_at",
+          "resolved_at",
+          "muted_until",
+          "mute_until_recovered"
+        ],
+        "type": "object"
+      },
+      "AlertIncidentList": {
+        "additionalProperties": false,
+        "properties": {
+          "firing_count": {
+            "description": "How many go on now, whether or not they are in the list",
+            "format": "int64",
+            "type": "integer"
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/AlertIncidentBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "incidents",
+          "firing_count"
+        ],
+        "type": "object"
+      },
+      "AlertLink": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "AlertMuteBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "source"
+            ],
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "until",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AlertMuteList": {
+        "additionalProperties": false,
+        "properties": {
+          "mutes": {
+            "items": {
+              "$ref": "#/components/schemas/AlertMuteBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mutes"
+        ],
+        "type": "object"
+      },
+      "AlertMuteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "minutes": {
+            "format": "int64",
+            "maximum": 43200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "source"
+            ],
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "bookmark",
+              "connector"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "minutes"
+        ],
+        "type": "object"
+      },
+      "AlertPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "evaluated_snapshots": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fire_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sample_events": {
+            "description": "The latest ones, the newest first",
+            "items": {
+              "$ref": "#/components/schemas/AlertPreviewEvent"
+            },
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sources": {
+            "description": "How many sources those are of",
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "Whether there was no time for all of it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fire_count",
+          "sample_events",
+          "evaluated_snapshots",
+          "sources",
+          "since",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "AlertPreviewEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "event": {
+            "enum": [
+              "fire",
+              "resolve",
+              "renotify"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "event",
+          "source",
+          "title"
+        ],
+        "type": "object"
+      },
+      "AlertReading": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bad": {
+            "description": "Whether the condition of the rule is met",
+            "type": "boolean"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "entity_label": {
+            "type": "string"
+          },
+          "signal_label": {
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "bookmark",
+              "connector"
+            ],
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "status": {
+            "description": "That of the source",
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "source_kind",
+          "source_id",
+          "source_name",
+          "entity",
+          "entity_label",
+          "signal_label",
+          "unit",
+          "value",
+          "status",
+          "bad",
+          "text",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AlertRuleBody": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_ids": {
+            "description": "Empty is every channel that is turned on",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AlertRuleConfig"
+          },
+          "connector_kind": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "entity_pattern": {
+            "type": "string"
+          },
+          "firing": {
+            "description": "How many things fire now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mute_until_recovered": {
+            "type": "boolean"
+          },
+          "muted_until": {
+            "description": "Null if it is not muted for a time. It may have passed",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending": {
+            "description": "How many are bad, but not for long enough yet",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rule_type": {
+            "enum": [
+              "status",
+              "threshold",
+              "expiry",
+              "no_data",
+              "assertion",
+              "ark_event"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "signal_key": {
+            "type": "string"
+          },
+          "source_id": {
+            "description": "Null unless it is about a single source",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_kind": {
+            "enum": [
+              "bookmark",
+              "connector",
+              "ark"
+            ],
+            "type": "string"
+          },
+          "starter_key": {
+            "description": "Which of the starter pack it is, or empty",
+            "type": "string"
+          },
+          "target_scope": {
+            "enum": [
+              "single",
+              "all_kind"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "severity",
+          "rule_type",
+          "target_scope",
+          "source_kind",
+          "connector_kind",
+          "source_id",
+          "signal_key",
+          "entity_pattern",
+          "config",
+          "channel_ids",
+          "starter_key",
+          "muted_until",
+          "mute_until_recovered",
+          "firing",
+          "pending",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "AlertRuleConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_value": {
+            "description": "For a threshold rule: it is over once the value is beyond this again. The same as fire_value unless set",
+            "format": "double",
+            "type": "number"
+          },
+          "days": {
+            "description": "For an expiry rule: how many days before the end it fires. 14 unless set",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "fire_value": {
+            "description": "For a threshold rule: it fires beyond this",
+            "format": "double",
+            "type": "number"
+          },
+          "hold_seconds": {
+            "description": "How long it has to be bad before it fires. 120 unless set, and 0 for expiry and no_data",
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_samples": {
+            "description": "How many times in a row it has to be bad before it fires. 2 unless set, and 1 for expiry and no_data",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "op": {
+            "description": "For a threshold rule. gt unless set",
+            "enum": [
+              "gt",
+              "gte",
+              "lt",
+              "lte"
+            ],
+            "type": "string"
+          },
+          "renotify_hours": {
+            "description": "After how many hours an alert that goes on is sent again, 0 for never. 4 for a critical rule and 0 for a warning unless set",
+            "format": "int64",
+            "maximum": 168,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "statuses": {
+            "description": "For a status rule without a signal: what is bad. Only error unless set",
+            "items": {
+              "enum": [
+                "degraded",
+                "error"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AlertRuleList": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRuleBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "AlertRuleMuteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "incident_id": {
+            "description": "Only what this incident of the rule is about",
+            "format": "uuid",
+            "type": "string"
+          },
+          "minutes": {
+            "format": "int64",
+            "maximum": 43200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "until_recovered": {
+            "description": "Instead of minutes: until it is over",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AlertRuleSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_ids": {
+            "description": "Where it goes. Empty is every channel that is turned on",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AlertRuleConfig"
+          },
+          "connector_kind": {
+            "description": "For all_kind: only the connectors of this plugin",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Which it is unless this says otherwise",
+            "type": "boolean"
+          },
+          "entity_pattern": {
+            "description": "Only the entities whose id or name is this, where * is anything",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rule_type": {
+            "enum": [
+              "status",
+              "threshold",
+              "expiry",
+              "no_data",
+              "assertion",
+              "ark_event"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "description": "What is critical is sent during quiet hours too",
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "signal_key": {
+            "description": "The key of a signal, or the event of an ark_event rule. A status or no_data rule without one is about the source as a whole",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "source_id": {
+            "description": "For single: the bookmark or connector",
+            "format": "uuid",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "bookmark",
+              "connector",
+              "ark"
+            ],
+            "type": "string"
+          },
+          "target_scope": {
+            "enum": [
+              "single",
+              "all_kind"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "severity",
+          "rule_type",
+          "target_scope",
+          "source_kind"
+        ],
+        "type": "object"
+      },
+      "AlertRuleTest": {
+        "additionalProperties": false,
+        "properties": {
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/AlertReading"
+            },
+            "type": "array"
+          },
+          "would_fire": {
+            "description": "Whether the condition is met. The rule waits for its hold time before it fires",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "would_fire",
+          "readings"
+        ],
+        "type": "object"
+      },
+      "AlertSettingsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "has_heartbeat_url": {
+            "description": "Whether an address is saved",
+            "type": "boolean"
+          },
+          "heartbeat_enabled": {
+            "type": "boolean"
+          },
+          "heartbeat_interval_sec": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_error": {
+            "description": "Why the last one did not, or empty",
+            "type": "string"
+          },
+          "last_ping_at": {
+            "description": "When the last heartbeat arrived. Null before that",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quiet_hours": {
+            "$ref": "#/components/schemas/QuietHoursBody"
+          },
+          "quiet_now": {
+            "description": "Whether warnings are held back now",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "quiet_hours",
+          "quiet_now",
+          "heartbeat_enabled",
+          "heartbeat_interval_sec",
+          "has_heartbeat_url",
+          "last_ping_at",
+          "last_error"
+        ],
+        "type": "object"
+      },
+      "AlertSettingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "forget_heartbeat_url": {
+            "description": "Remove the saved address",
+            "type": "boolean"
+          },
+          "heartbeat_enabled": {
+            "type": "boolean"
+          },
+          "heartbeat_interval_sec": {
+            "default": 300,
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 60,
+            "type": "integer"
+          },
+          "heartbeat_url": {
+            "description": "What to call while The Ark is well. It is never shown again. Empty keeps the saved one",
+            "maxLength": 2048,
+            "type": "string",
+            "writeOnly": true
+          },
+          "quiet_hours": {
+            "$ref": "#/components/schemas/QuietHoursBody"
+          }
+        },
+        "required": [
+          "quiet_hours",
+          "heartbeat_enabled"
+        ],
+        "type": "object"
+      },
+      "AlertSignalBody": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "description": "The one of several that it is about, or empty for the source as a whole",
+            "type": "string"
+          },
+          "entity_label": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "numeric is for threshold rules, state for status rules, and expiry for expiry rules",
+            "enum": [
+              "numeric",
+              "state",
+              "expiry"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "When an expiry ends",
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "description": "For a state, 1 is as it should be. For an expiry, the days that are left",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "entity",
+          "entity_label",
+          "unit",
+          "kind",
+          "value"
+        ],
+        "type": "object"
+      },
+      "AlertSignalList": {
+        "additionalProperties": false,
+        "properties": {
+          "ark_events": {
+            "description": "The signal keys of ark_event rules",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "description": "Those that are watched",
+            "items": {
+              "$ref": "#/components/schemas/AlertSourceBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "ark_events"
+        ],
+        "type": "object"
+      },
+      "AlertSourceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "connector_kind": {
+            "type": "string"
+          },
+          "signals": {
+            "description": "As of the last time that it was looked at",
+            "items": {
+              "$ref": "#/components/schemas/AlertSignalBody"
+            },
+            "type": "array"
+          },
+          "source_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "bookmark",
+              "connector"
+            ],
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_kind",
+          "source_id",
+          "source_name",
+          "connector_kind",
+          "status",
+          "signals"
+        ],
+        "type": "object"
+      },
+      "AlertTestReport": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why it did not work",
+            "type": "string"
+          },
+          "message": {
+            "description": "What the other side said",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
       "ApplyUpdateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -185,6 +1281,10 @@
           "probe": {
             "$ref": "#/components/schemas/ProbeSettings"
           },
+          "probe_assertions": {
+            "$ref": "#/components/schemas/ProbeAssertions",
+            "description": "What an HTTP probe expects of an answer, which is empty for nothing"
+          },
           "recent": {
             "description": "The last few probes, the oldest first",
             "items": {
@@ -220,7 +1320,8 @@
           "probe",
           "recent",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "probe_assertions"
         ],
         "type": "object"
       },
@@ -293,6 +1394,10 @@
           },
           "probe": {
             "$ref": "#/components/schemas/ProbeSettings"
+          },
+          "probe_assertions": {
+            "$ref": "#/components/schemas/ProbeAssertions",
+            "description": "What an HTTP probe expects of an answer. If it is missing, an update keeps what is saved. An empty object clears it"
           },
           "title": {
             "maxLength": 100,
@@ -1651,6 +2756,13 @@
             },
             "type": "array"
           },
+          "incomplete_channels": {
+            "description": "The same for the channels that alerts go to",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "incomplete_connectors": {
             "description": "The names of the connectors whose credentials have to be entered",
             "items": {
@@ -1683,6 +2795,10 @@
         ],
         "type": "object"
       },
+      "LiveAlerts": {
+        "additionalProperties": false,
+        "type": "object"
+      },
       "LiveChange": {
         "additionalProperties": false,
         "properties": {
@@ -1710,6 +2826,10 @@
       "LiveEvents": {
         "additionalProperties": false,
         "properties": {
+          "alert.changed": {
+            "$ref": "#/components/schemas/LiveAlerts",
+            "description": "Something fired, is over or was muted, or a rule or channel changed: ask for the alerts again"
+          },
           "bookmark.changed": {
             "$ref": "#/components/schemas/LiveChange"
           },
@@ -1745,6 +2865,7 @@
           "widget.changed",
           "embed.changed",
           "update.changed",
+          "alert.changed",
           "resync"
         ],
         "type": "object"
@@ -2454,9 +3575,85 @@
         ],
         "type": "object"
       },
+      "ProbeAssertions": {
+        "additionalProperties": false,
+        "properties": {
+          "body_contains": {
+            "description": "The body has this text in it. Bodies of more than 1 MiB fail",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "body_not_contains": {
+            "description": "The body does not have this text in it",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "expected_statuses": {
+            "description": "The only statuses that are fine, each from 200 to 599. Without any, all below 400 are",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "header_contains": {
+            "description": "The header has this text in it",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "header_name": {
+            "description": "The answer has this header",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "json_op": {
+            "description": "How the value is compared, which is exists unless set",
+            "enum": [
+              "exists",
+              "eq",
+              "neq",
+              "gt",
+              "gte",
+              "lt",
+              "lte"
+            ],
+            "type": "string"
+          },
+          "json_path": {
+            "description": "Leads to a value in a JSON body: names and positions with dots in between",
+            "examples": [
+              "checks.0.status"
+            ],
+            "maxLength": 500,
+            "type": "string"
+          },
+          "json_value": {
+            "description": "What the value is compared with. It has to be a number for gt, gte, lt and lte",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "max_latency_ms": {
+            "description": "The longest that the answer may take to begin",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ProbeBody": {
         "additionalProperties": false,
         "properties": {
+          "assertion_error": {
+            "description": "What was not as expected",
+            "type": "string"
+          },
+          "assertions_passed": {
+            "description": "Whether the answer was as expected. Missing when nothing was expected of it",
+            "type": "boolean"
+          },
           "checked_at": {
             "format": "date-time",
             "type": "string"
@@ -2712,6 +3909,45 @@
           "name",
           "label",
           "description"
+        ],
+        "type": "object"
+      },
+      "QuietHoursBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "end": {
+            "description": "On the next day if it is before the start",
+            "examples": [
+              "08:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "patternDescription": "a time such as 08:00",
+            "type": "string"
+          },
+          "start": {
+            "examples": [
+              "23:00"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "patternDescription": "a time such as 23:00",
+            "type": "string"
+          },
+          "timezone": {
+            "examples": [
+              "Europe/Berlin"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "start",
+          "end",
+          "timezone"
         ],
         "type": "object"
       },
@@ -2983,6 +4219,93 @@
           "latency_ms",
           "payload",
           "recorded_at"
+        ],
+        "type": "object"
+      },
+      "StarterPackBody": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/StarterRuleBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "StarterPackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "key": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "StarterRuleBody": {
+        "additionalProperties": false,
+        "properties": {
+          "connector_kind": {
+            "description": "The plugin it is about, or empty",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rule_id": {
+            "description": "Null until it is turned on for the first time",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "bookmark",
+              "connector",
+              "ark"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "severity",
+          "source_kind",
+          "connector_kind",
+          "enabled",
+          "rule_id"
         ],
         "type": "object"
       },
@@ -3927,6 +5250,1692 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/alerts/channels": {
+      "get": {
+        "operationId": "list-alert-channels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannelList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Where alerts go",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "operationId": "create-alert-channel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertChannelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannelBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a channel",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/channels/{id}": {
+      "delete": {
+        "description": "A rule that was for this channel alone goes to every channel from then on.",
+        "operationId": "delete-alert-channel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove a channel",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "put": {
+        "description": "With other credentials, a chat has to be linked again.",
+        "operationId": "update-alert-channel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertChannelSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannelBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace a channel's settings",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/channels/{id}/telegram/link": {
+      "post": {
+        "description": "It works once, for ten minutes.",
+        "operationId": "link-telegram-chat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Make an address that links the chat of whoever opens it",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/channels/{id}/telegram/unlink": {
+      "post": {
+        "operationId": "unlink-telegram-chat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannelBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Have a channel forget its chat",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/channels/{id}/test": {
+      "post": {
+        "description": "Answers 200 whether or not it was sent, and says which.",
+        "operationId": "test-alert-channel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertTestReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Send a test to a channel",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/heartbeat/test": {
+      "post": {
+        "description": "Answers 200 whether or not it arrived, and says which.",
+        "operationId": "test-alert-heartbeat",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertTestReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Send a heartbeat now",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/incidents": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "list-alert-incidents",
+        "parameters": [
+          {
+            "description": "Only these",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "Only these",
+              "enum": [
+                "firing",
+                "resolved"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those that began before this",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only those that began before this",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What fired",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/mutes": {
+      "get": {
+        "operationId": "list-alert-mutes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertMuteList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What is muted now, apart from rules and incidents",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "description": "It takes the place of a mute that is about the same.",
+        "operationId": "create-alert-mute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertMuteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertMuteBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Mute everything, or everything about a source",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/mutes/{id}": {
+      "delete": {
+        "operationId": "delete-alert-mute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End a mute early",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/rules": {
+      "get": {
+        "operationId": "list-alert-rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What there are alerts about",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "operationId": "create-alert-rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a rule",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/rules/preview": {
+      "post": {
+        "description": "Goes through the stored snapshots. The rule does not have to be stored, and nothing is changed or sent. There is nothing to go through for ark_event rules.",
+        "operationId": "preview-alert-rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What a rule would have done in the last 7 days",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/rules/{id}": {
+      "delete": {
+        "description": "Its incidents stay.",
+        "operationId": "delete-alert-rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove a rule",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "put": {
+        "description": "If it now looks at something else, or in another way, what was going on by it ends without a word.",
+        "operationId": "update-alert-rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace a rule",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/rules/{id}/mute": {
+      "delete": {
+        "operationId": "unmute-alert-rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "End every mute of a rule, and of its incidents",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "description": "What it looks at is watched all the same.",
+        "operationId": "mute-alert-rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleMuteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Mute a rule, or one incident of it",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/rules/{id}/test": {
+      "post": {
+        "description": "Nothing is changed or sent.",
+        "operationId": "test-alert-rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What a rule sees now",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/settings": {
+      "get": {
+        "operationId": "get-alert-settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettingsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Quiet hours and the heartbeat",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "put": {
+        "operationId": "update-alert-settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettingsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Set the quiet hours and the heartbeat",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/signals": {
+      "get": {
+        "operationId": "list-alert-signals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSignalList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Everything that a rule can look at",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/starter-pack": {
+      "get": {
+        "operationId": "get-starter-pack",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterPackBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The rules that most people want",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "description": "However often it is asked for, there is one rule. It keeps what was changed about it.",
+        "operationId": "set-starter-rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterPackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterPackBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn one of them on or off",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
     "/api/v1/audit": {
       "get": {
         "description": "Newest first.",
@@ -7899,7 +10908,7 @@
     },
     "/api/v1/settings/import": {
       "post": {
-        "description": "All of it or nothing. A section that the file leaves out stays as it is. Its bookmarks and widgets replace those there are; its connectors and embeds are added or updated.",
+        "description": "All of it or nothing. A section that the file leaves out stays as it is. Its bookmarks and widgets replace those there are; its connectors, embeds, alert channels and alert rules are added or updated.",
         "operationId": "import-settings",
         "requestBody": {
           "content": {
@@ -8395,6 +11404,82 @@
         "summary": "What runs, what is the latest release, and how the last update went",
         "tags": [
           "Updates"
+        ]
+      }
+    },
+    "/api/v1/webhooks/telegram/{id}": {
+      "post": {
+        "description": "Only for Telegram, which sends the token that it was given for the channel. Anything else is not found.",
+        "operationId": "receive-telegram-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Telegram-Bot-Api-Secret-Token",
+            "schema": {
+              "maxLength": 256,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "What Telegram calls about a channel in webhook mode",
+        "tags": [
+          "Alerts"
         ]
       }
     },

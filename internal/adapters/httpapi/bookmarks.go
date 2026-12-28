@@ -24,6 +24,47 @@ type ProbeSettings struct {
 	TLSSkipVerify bool   `json:"tls_skip_verify,omitempty" doc:"Accept any certificate"`
 }
 
+// ProbeAssertions is what an HTTP probe expects of an answer. What is left out is not looked at.
+type ProbeAssertions struct {
+	ExpectedStatuses []int  `json:"expected_statuses,omitempty" nullable:"false" maxItems:"20" doc:"The only statuses that are fine, each from 200 to 599. Without any, all below 400 are"`
+	BodyContains     string `json:"body_contains,omitempty" maxLength:"500" doc:"The body has this text in it. Bodies of more than 1 MiB fail"`
+	BodyNotContains  string `json:"body_not_contains,omitempty" maxLength:"500" doc:"The body does not have this text in it"`
+	JSONPath         string `json:"json_path,omitempty" maxLength:"500" example:"checks.0.status" doc:"Leads to a value in a JSON body: names and positions with dots in between"`
+	JSONOp           string `json:"json_op,omitempty" enum:"exists,eq,neq,gt,gte,lt,lte" doc:"How the value is compared, which is exists unless set"`
+	JSONValue        string `json:"json_value,omitempty" maxLength:"500" doc:"What the value is compared with. It has to be a number for gt, gte, lt and lte"`
+	HeaderName       string `json:"header_name,omitempty" maxLength:"500" doc:"The answer has this header"`
+	HeaderContains   string `json:"header_contains,omitempty" maxLength:"500" doc:"The header has this text in it"`
+	MaxLatencyMS     *int   `json:"max_latency_ms,omitempty" minimum:"1" maximum:"10000" doc:"The longest that the answer may take to begin"`
+}
+
+func (a ProbeAssertions) assertions() domain.ProbeAssertions {
+	return domain.ProbeAssertions{
+		ExpectedStatuses: a.ExpectedStatuses,
+		BodyContains:     a.BodyContains,
+		BodyNotContains:  a.BodyNotContains,
+		JSONPath:         a.JSONPath,
+		JSONOp:           domain.JSONOp(a.JSONOp),
+		JSONValue:        a.JSONValue,
+		HeaderName:       a.HeaderName,
+		HeaderContains:   a.HeaderContains,
+		MaxLatencyMS:     a.MaxLatencyMS,
+	}
+}
+
+func assertionsBody(assertions domain.ProbeAssertions) ProbeAssertions {
+	return ProbeAssertions{
+		ExpectedStatuses: assertions.ExpectedStatuses,
+		BodyContains:     assertions.BodyContains,
+		BodyNotContains:  assertions.BodyNotContains,
+		JSONPath:         assertions.JSONPath,
+		JSONOp:           string(assertions.JSONOp),
+		JSONValue:        assertions.JSONValue,
+		HeaderName:       assertions.HeaderName,
+		HeaderContains:   assertions.HeaderContains,
+		MaxLatencyMS:     assertions.MaxLatencyMS,
+	}
+}
+
 // BookmarkRequest is a bookmark as it is entered.
 type BookmarkRequest struct {
 	GroupName   string         `json:"group_name,omitempty" maxLength:"100" doc:"Empty is Services"`
@@ -32,6 +73,8 @@ type BookmarkRequest struct {
 	Description string         `json:"description,omitempty" maxLength:"500"`
 	Icon        string         `json:"icon,omitempty" maxLength:"2048" doc:"An emoji, a few letters, or the address of a picture"`
 	Probe       *ProbeSettings `json:"probe,omitempty"`
+
+	ProbeAssertions *ProbeAssertions `json:"probe_assertions,omitempty" doc:"What an HTTP probe expects of an answer. If it is missing, an update keeps what is saved. An empty object clears it"`
 }
 
 func (r BookmarkRequest) bookmark(id uuid.UUID) domain.Bookmark {
@@ -48,6 +91,10 @@ func (r BookmarkRequest) bookmark(id uuid.UUID) domain.Bookmark {
 		}
 	}
 
+	if r.ProbeAssertions != nil {
+		bookmark.ProbeAssertions = r.ProbeAssertions.assertions()
+	}
+
 	return bookmark
 }
 
@@ -59,6 +106,9 @@ type ProbeBody struct {
 	TLSExpiresAt *time.Time `json:"tls_expires_at,omitempty" doc:"When the certificate of the service ends, if it showed one"`
 	Reason       string     `json:"reason,omitempty" doc:"Why the status is not ok"`
 	CheckedAt    time.Time  `json:"checked_at"`
+
+	AssertionsPassed *bool  `json:"assertions_passed,omitempty" doc:"Whether the answer was as expected. Missing when nothing was expected of it"`
+	AssertionError   string `json:"assertion_error,omitempty" doc:"What was not as expected"`
 }
 
 // ProbePoint is a probe in short, for a small chart.
@@ -81,6 +131,8 @@ type BookmarkBody struct {
 	UptimePct   *float64      `json:"uptime_24h_pct,omitempty" minimum:"0" maximum:"100" doc:"How much of the last 24 hours the service was up. Missing when it was not looked at"`
 	CreatedAt   time.Time     `json:"created_at"`
 	UpdatedAt   time.Time     `json:"updated_at"`
+
+	ProbeAssertions ProbeAssertions `json:"probe_assertions" doc:"What an HTTP probe expects of an answer, which is empty for nothing"`
 }
 
 type bookmarkOutput struct{ Body BookmarkBody }
@@ -208,6 +260,9 @@ func probeBody(snapshot domain.Snapshot) ProbeBody {
 		TLSExpiresAt: result.TLSExpiresAt,
 		Reason:       result.Reason,
 		CheckedAt:    snapshot.RecordedAt,
+
+		AssertionsPassed: result.AssertionsPassed,
+		AssertionError:   result.AssertionError,
 	}
 }
 
@@ -229,6 +284,8 @@ func bookmarkBody(entry bookmarks.Entry) BookmarkBody {
 		UptimePct: entry.UptimePct,
 		CreatedAt: entry.CreatedAt,
 		UpdatedAt: entry.UpdatedAt,
+
+		ProbeAssertions: assertionsBody(entry.ProbeAssertions),
 	}
 
 	if entry.Last != nil {
@@ -293,7 +350,13 @@ func (h *handlers) updateBookmark(ctx context.Context, in *struct {
 	Body BookmarkRequest
 },
 ) (*bookmarkOutput, error) {
-	entry, err := h.Bookmarks.Update(
+	update := h.Bookmarks.Update
+	if in.Body.ProbeAssertions == nil {
+		// Whoever does not know of them must not clear them.
+		update = h.Bookmarks.UpdateKeepingAssertions
+	}
+
+	entry, err := update(
 		ctx, visitorFrom(ctx).client, identityFrom(ctx).User.ID, in.Body.bookmark(in.ID))
 	if err != nil {
 		return nil, h.answer(ctx, err)

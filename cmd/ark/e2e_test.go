@@ -4,6 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"mime"
@@ -45,6 +48,7 @@ const (
 	e2ePassword      = "correct horse battery"
 	e2eGrafanaToken  = "glsa_hunter2"
 	e2eUpdaterToken  = "0123456789abcdef0123456789abcdef"
+	e2eHookSecret    = "hook-hunter2"
 	e2eAlert         = "Disk of nas-01 is full"
 	e2eReleasePrefix = "https://github.com/ada/ark/releases/tag/"
 
@@ -80,6 +84,7 @@ func endToEnd(t *testing.T, db database) {
 	setUpAccount(t, w, owner)
 	signInWithCode(t, w, owner)
 	bookmark := watchBookmark(t, w, owner)
+	alertAbout(t, w, owner, bookmark)
 	connector := connectGrafana(t, w, owner)
 	shareEmbeds(t, w, owner, bookmark, connector)
 	updateAndRollBack(t, w, owner)
@@ -154,6 +159,97 @@ func watchBookmark(t *testing.T, w *world, owner *browser) (id string) {
 	owner.send(200, http.MethodPost, "/bookmarks/"+id+"/probe", nil)
 
 	return id
+}
+
+// alertAbout has a service fail and come back, and looks at what somebody else hears of it.
+func alertAbout(t *testing.T, w *world, owner *browser, bookmark string) {
+	t.Helper()
+
+	channel := owner.send(201, http.MethodPost, "/alerts/channels", object{
+		"kind": "webhook", "name": "Elsewhere", "secret": object{"url": w.hook.URL + "/" + e2eHookSecret, "signing_secret": e2eHookSecret},
+	})
+	assert.Equal(t, true, owner.send(200, http.MethodPost, "/alerts/channels/"+channel["id"].(string)+"/test", nil)["ok"])
+	assert.Equal(t, "test", w.hooked(t, 1)["event"])
+
+	rule := owner.send(201, http.MethodPost, "/alerts/rules", object{
+		"name": "Down", "severity": "critical", "rule_type": "status", "target_scope": "all_kind", "source_kind": "bookmark",
+		"config": object{"hold_seconds": 0, "min_samples": 1},
+	})
+
+	w.serviceDown.Store(true)
+	owner.send(200, http.MethodPost, "/bookmarks/"+bookmark+"/probe", nil)
+
+	fired := w.hooked(t, 2)
+	assert.Equal(t, "fire", fired["event"])
+	assert.Equal(t, "Films is down", fired["summary"])
+
+	incidents := owner.get(200, "/alerts/incidents?status=firing")
+	assert.InDelta(t, 1, incidents["firing_count"], 0)
+	assert.Equal(t, incidents["incidents"].([]any)[0].(object)["id"], fired["incident_id"])
+
+	w.serviceDown.Store(false)
+	owner.send(200, http.MethodPost, "/bookmarks/"+bookmark+"/probe", nil)
+
+	over := w.hooked(t, 3)
+	assert.Equal(t, "resolve", over["event"])
+	assert.Equal(t, fired["incident_id"], over["incident_id"])
+	assert.NotNil(t, over["resolved_at"])
+
+	preview := owner.send(200, http.MethodPost, "/alerts/rules/preview", object{
+		"name": "Down", "severity": "critical", "rule_type": "status", "target_scope": "single", "source_kind": "bookmark", "source_id": bookmark,
+		"config": object{"hold_seconds": 0, "min_samples": 1},
+	})
+	// It was down once before there was a rule.
+	assert.InDelta(t, 2, preview["fire_count"], 0)
+
+	for _, path := range []string{"/alerts/channels", "/settings/export", "/audit?limit=200"} {
+		assert.NotContains(t, owner.raw(200, http.MethodGet, path, nil), e2eHookSecret)
+	}
+
+	owner.send(204, http.MethodDelete, "/alerts/rules/"+rule["id"].(string), nil)
+	assert.Len(t, owner.get(200, "/alerts/incidents")["incidents"], 1, "what happened outlives the rule")
+}
+
+// hooked waits for a number of messages to the webhook, and returns the last after a look at what it was
+// signed with.
+func (w *world) hooked(t *testing.T, number int) object {
+	t.Helper()
+
+	var last hookCall
+
+	w.eventually(t, "the webhook is called", func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+
+		if len(w.hooks) >= number {
+			last = w.hooks[number-1]
+		}
+
+		return len(w.hooks) >= number
+	})
+
+	mac := hmac.New(sha256.New, []byte(e2eHookSecret))
+	mac.Write(last.body)
+	assert.Equal(t, "sha256="+hex.EncodeToString(mac.Sum(nil)), last.signature)
+
+	var message object
+	require.NoError(t, json.Unmarshal(last.body, &message))
+
+	return message
+}
+
+type hookCall struct {
+	signature string
+	body      []byte
+}
+
+func (w *world) serveHook(_ http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.hooks = append(w.hooks, hookCall{signature: r.Header.Get("X-Ark-Signature-256"), body: body})
 }
 
 func connectGrafana(t *testing.T, w *world, owner *browser) (id string) {
@@ -289,7 +385,7 @@ func readAuditLog(t *testing.T, owner *browser) {
 
 	assert.Subset(t, actions, []string{
 		"auth.setup", "settings.mail.updated", "settings.mail.tested", "auth.logout", "auth.login.failed", "auth.login.2fa",
-		"bookmark.created", "connector.created", "embed.create", "embed.rotate", "system.update.start", "system.update.finish",
+		"bookmark.created", "connector.created", "alert.channel.created", "alert.rule.created", "alert.rule.deleted", "embed.create", "embed.rotate", "system.update.start", "system.update.finish",
 	})
 }
 
@@ -348,9 +444,13 @@ type world struct {
 	service     *httptest.Server
 	serviceDown atomic.Bool
 
-	mu   sync.Mutex
-	tags []string
-	api  http.Handler // nil while it is being replaced
+	// hook is where alerts go.
+	hook *httptest.Server
+
+	mu    sync.Mutex
+	tags  []string
+	hooks []hookCall
+	api   http.Handler // nil while it is being replaced
 	// plugins are those of the API that runs now.
 	plugins    *ports.PluginRegistry
 	connectors *telemetry.Connectors
@@ -374,6 +474,7 @@ func newWorld(t *testing.T, db database) *world {
 		}
 	})
 	w.grafana = listen(serveGrafana)
+	w.hook = listen(w.serveHook)
 	releases := listen(w.serveReleases)
 
 	sidecar, err := updater.NewServer(updater.ServerOptions{
@@ -391,6 +492,8 @@ func newWorld(t *testing.T, db database) *world {
 
 	w.cfg, err = config.Load(func(name string) string { return settings[name] })
 	require.NoError(t, err)
+
+	w.cfg.AlertGroupWindow = 100 * time.Millisecond
 
 	// What stands in front of the API stays while the API is replaced.
 	w.ark = listen(func(rw http.ResponseWriter, r *http.Request) {

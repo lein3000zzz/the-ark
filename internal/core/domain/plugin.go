@@ -32,7 +32,8 @@ var (
 // reservedPlugins are names that already stand for something else: the first part of an entry in the
 // audit log, or a page of the dashboard.
 var reservedPlugins = []string{
-	"api", "auth", "badge", "bookmark", "connector", "embed", "embeds", "login", "plugin", "plugins", "settings", "setup", "system",
+	"alert", "alerts", "api", "ark", "auth", "badge", "bookmark", "connector", "embed", "embeds", "login", "plugin", "plugins", "settings",
+	"setup", "system",
 }
 
 // ValidSlug says whether a name can be that of a plugin, or of a kind of something it brings.
@@ -513,7 +514,7 @@ func (s Signal) Valid() bool {
 		return false
 	}
 
-	return s.Key != "" && len(s.Key) <= maxPluginText && cleanLine(s.Key) && cleanLine(s.Entity) && finite(s.Value)
+	return s.Key != "" && len(s.Key) <= maxPluginText && cleanLine(s.Key) && len(s.Entity) <= maxPluginText && cleanLine(s.Entity) && finite(s.Value)
 }
 
 // SignalOf is 1 for what is true and 0 for what is not, as the value of a state.
@@ -595,19 +596,6 @@ type EmbedPluginView struct {
 	Data json.RawMessage
 	// Blocks are for the pages to show, if they do not know the plugin.
 	Blocks []UIBlock
-}
-
-// AlertMessage is what a channel tells people.
-type AlertMessage struct {
-	Title string
-	Text  string
-	// Status is how bad it is.
-	Status Status
-	// URL leads to where it can be looked at, or is empty.
-	URL string
-	// Resolved says that it is over.
-	Resolved bool
-	At       time.Time
 }
 
 // Why a command to a connector is not even tried.

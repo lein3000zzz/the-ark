@@ -4,7 +4,10 @@ import { createBrowserClient, type BookmarkBody, type BookmarkRequest } from '~/
 import { DeleteButton, Dialog } from '~/components/dialog'
 import { Field, MessageNotice, SubmitButton, textOf, type Message } from '~/components/form'
 import { SelectField } from '~/components/form-select'
+import { readAssertions, type Problem } from '~/lib/assertions'
 import { useApi } from '~/lib/use-api'
+
+import { AssertionFields } from './assertion-fields'
 
 type ProbeType = BookmarkBody['probe']['type']
 
@@ -32,6 +35,7 @@ export function BookmarkDialog({ bookmark, group, groups, onClose, onSaved }: Bo
   const { busy, run } = useApi()
   const [message, setMessage] = useState<Message | null>(null)
   const [probe, setProbe] = useState<ProbeType>(bookmark?.probe.type ?? 'http')
+  const [problem, setProblem] = useState<Problem | null>(null)
   const [asked, setAsked] = useState(false)
 
   async function finish(request: ReturnType<typeof run>) {
@@ -48,8 +52,17 @@ export function BookmarkDialog({ bookmark, group, groups, onClose, onSaved }: Bo
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setMessage(null)
+    setProblem(null)
 
     const form = new FormData(event.currentTarget)
+    const read = probe === 'http' ? readAssertions(form) : null
+
+    if (read && !read.ok) {
+      setProblem(read.problem)
+
+      return
+    }
+
     const client = createBrowserClient()
     const body: BookmarkRequest = {
       title: textOf(form, 'title'),
@@ -68,6 +81,8 @@ export function BookmarkDialog({ bookmark, group, groups, onClose, onSaved }: Bo
         tls_skip_verify:
           probe === 'http' ? form.has('skip_verify') : (bookmark?.probe.tls_skip_verify ?? false),
       },
+      // Without it, the API keeps what is saved.
+      probe_assertions: read?.assertions,
     }
 
     void finish(
@@ -191,6 +206,9 @@ export function BookmarkDialog({ bookmark, group, groups, onClose, onSaved }: Bo
             />
             Accept any certificate
           </label>
+        )}
+        {probe === 'http' && (
+          <AssertionFields saved={bookmark?.probe_assertions} problem={problem} />
         )}
         <MessageNotice message={message} />
         <div className="flex flex-wrap items-center gap-2">

@@ -17,11 +17,36 @@ import (
 
 const maxMetricKey = 200
 
-// Record stores a snapshot and adds its numbers to their hours. It belongs in a transaction
-// that has locked the source: otherwise what is measured while the source is being deleted
-// would stay behind.
+// Observer looks at a snapshot that was just stored, within the same transaction. An error of it undoes
+// all of that.
+type Observer func(ctx context.Context, saved domain.Snapshot) error
+
+// Watch returns an Observer that lets a watcher see the snapshot, if there is a watcher. committed is set
+// to what has to be called after the transaction.
+func Watch(watcher ports.SnapshotWatcher, tx ports.Store, seen domain.Observation, committed *func()) Observer {
+	return func(ctx context.Context, saved domain.Snapshot) error {
+		if watcher == nil {
+			return nil
+		}
+
+		seen.Snapshot = saved
+
+		after, err := watcher.Observe(ctx, tx, seen)
+		if err != nil {
+			return fmt.Errorf("look for alerts: %w", err)
+		}
+
+		*committed = after
+
+		return nil
+	}
+}
+
+// Record stores a snapshot, adds its numbers to their hours and counts it on its day, and shows it to
+// the observers. It belongs in a transaction that has locked the source: otherwise what is measured
+// while the source is being deleted would stay behind.
 func Record(
-	ctx context.Context, tx ports.TelemetryStore, snapshot domain.Snapshot, samples []domain.MetricSample,
+	ctx context.Context, tx ports.TelemetryStore, snapshot domain.Snapshot, samples []domain.MetricSample, observers ...Observer,
 ) (domain.Snapshot, error) {
 	samples = complete(snapshot, samples)
 
@@ -37,6 +62,16 @@ func Record(
 
 	if err := tx.AddToRollups(ctx, snapshot.SourceKind, snapshot.SourceID, samples); err != nil {
 		return domain.Snapshot{}, fmt.Errorf("add to rollups: %w", err)
+	}
+
+	if err := tx.AddToUptime(ctx, saved); err != nil {
+		return domain.Snapshot{}, fmt.Errorf("add to uptime: %w", err)
+	}
+
+	for _, observe := range observers {
+		if err := observe(ctx, saved); err != nil {
+			return domain.Snapshot{}, err
+		}
 	}
 
 	return saved, nil

@@ -304,7 +304,7 @@ func pluginEndToEnd(t *testing.T, db database) {
 		ids = append(ids, one.(object)["id"].(string))
 	}
 
-	assert.Equal(t, []string{"proxmox", "tailscale", "grafana", "cliproxy", pingID}, ids)
+	assert.Equal(t, []string{"proxmox", "tailscale", "grafana", "cliproxy", "telegram", "email", "webhook", pingID}, ids)
 	w.browser().get(401, "/plugins")
 
 	id := connectPing(t, w, owner, plugin, settings)

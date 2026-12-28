@@ -8,6 +8,7 @@ import {
   type ConnectorBody,
   type SnapshotBody,
 } from '~/api/client'
+import { AlertBell } from '~/components/alert-bell'
 import { Choice } from '~/components/choice'
 import { MessageNotice, type Message } from '~/components/form'
 import { StateChip } from '~/components/state-chip'
@@ -201,7 +202,7 @@ function ConnectorBar({
               : 'not read yet'}
           </span>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             className="lein-button lein-button-small"
@@ -227,6 +228,14 @@ function ConnectorBar({
             <Settings2 size={13} aria-hidden />
             Edit
           </button>
+          <AlertBell
+            name={connector.name}
+            prefill={{
+              source_kind: 'connector',
+              source_id: connector.id,
+              connector_kind: connector.kind,
+            }}
+          />
         </div>
       </div>
       <MessageNotice message={message} />
