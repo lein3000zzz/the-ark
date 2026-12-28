@@ -169,6 +169,58 @@ func (m *Store) RollupMeans(
 	return means, nil
 }
 
+// SnapshotPage returns a part of a source's snapshots with their payloads, the oldest first.
+func (m *Store) SnapshotPage(
+	_ context.Context, kind domain.SourceKind, id uuid.UUID, after time.Time, afterID int64, limit int,
+) ([]domain.Snapshot, error) {
+	defer m.lock()()
+
+	last := domain.Snapshot{RecordedAt: after, ID: afterID}
+	page := slices.DeleteFunc(m.snapshotsOf(kind, id), func(snapshot domain.Snapshot) bool {
+		return compareSnapshots(snapshot, last) <= 0
+	})
+
+	return page[:min(limit, len(page))], nil
+}
+
+func dayOf(at time.Time) time.Time { return at.UTC().Truncate(24 * time.Hour) }
+
+// AddToUptime counts one measurement on its day, in UTC.
+func (m *Store) AddToUptime(_ context.Context, snapshot domain.Snapshot) error {
+	defer m.lock()()
+
+	day := dayOf(snapshot.RecordedAt)
+	key := uptimeKey{kind: snapshot.SourceKind, id: snapshot.SourceID, day: day.Unix()}
+
+	counted, ok := m.s.uptime[key]
+	if !ok {
+		counted = domain.UptimeDay{SourceKind: snapshot.SourceKind, SourceID: snapshot.SourceID, Day: day}
+	}
+
+	m.s.uptime[key] = counted.Add(snapshot.Status, snapshot.LatencyMS)
+
+	return nil
+}
+
+// UptimeDays returns a source's days, the oldest first.
+func (m *Store) UptimeDays(
+	_ context.Context, kind domain.SourceKind, id uuid.UUID, since time.Time,
+) ([]domain.UptimeDay, error) {
+	defer m.lock()()
+
+	days, first := []domain.UptimeDay{}, dayOf(since)
+
+	for key, day := range m.s.uptime {
+		if key.kind == kind && key.id == id && !day.Day.Before(first) {
+			days = append(days, day)
+		}
+	}
+
+	slices.SortFunc(days, func(a, b domain.UptimeDay) int { return a.Day.Compare(b.Day) })
+
+	return days, nil
+}
+
 // DeleteTelemetry removes everything measured of a source.
 func (m *Store) DeleteTelemetry(_ context.Context, kind domain.SourceKind, id uuid.UUID) error {
 	defer m.lock()()
@@ -177,11 +229,12 @@ func (m *Store) DeleteTelemetry(_ context.Context, kind domain.SourceKind, id uu
 		return snapshot.SourceKind == kind && snapshot.SourceID == id
 	})
 	maps.DeleteFunc(m.s.rollups, func(key rollupKey, _ domain.Rollup) bool { return key.kind == kind && key.id == id })
+	maps.DeleteFunc(m.s.uptime, func(key uptimeKey, _ domain.UptimeDay) bool { return key.kind == kind && key.id == id })
 
 	return nil
 }
 
-// PruneTelemetry removes what is older than the two times.
+// PruneTelemetry removes what is older than the two times. The days stay.
 func (m *Store) PruneTelemetry(
 	_ context.Context, snapshotsBefore, rollupsBefore time.Time,
 ) (snapshots, rollups int64, err error) {

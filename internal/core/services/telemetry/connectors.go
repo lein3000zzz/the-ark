@@ -35,7 +35,10 @@ type Options struct {
 	Vault    ports.Vault
 	Registry *ports.PluginRegistry
 	Events   ports.EventPublisher
-	Log      logging.Logger
+	// Watcher sees every snapshot, and Ark hears of the actions. There may be none.
+	Watcher ports.SnapshotWatcher
+	Ark     ports.ArkEventSink
+	Log     logging.Logger
 	// Now is time.Now unless set.
 	Now func() time.Time
 }
@@ -46,6 +49,8 @@ type Connectors struct {
 	vault    ports.Vault
 	registry *ports.PluginRegistry
 	events   ports.EventPublisher
+	watcher  ports.SnapshotWatcher
+	ark      ports.ArkEventSink
 	log      logging.Logger
 	now      func() time.Time
 	// background has the actions, and the polls that follow them.
@@ -63,6 +68,8 @@ func NewConnectors(opts Options) *Connectors {
 		vault:    opts.Vault,
 		registry: opts.Registry,
 		events:   opts.Events,
+		watcher:  opts.Watcher,
+		ark:      opts.Ark,
 		log:      opts.Log.With("component", "connectors"),
 		now:      opts.Now,
 
@@ -258,10 +265,18 @@ func (s *Connectors) Update(
 
 // Delete removes a connector and everything that was read from it.
 func (s *Connectors) Delete(ctx context.Context, client domain.Client, actor, id uuid.UUID) error {
+	var forgotten func()
+
 	err := s.store.InTx(ctx, func(tx ports.Store) error {
 		connector, err := lock(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+
+		if s.watcher != nil {
+			if forgotten, err = s.watcher.Forget(ctx, tx, domain.SourceConnector, id); err != nil {
+				return fmt.Errorf("delete alerts: %w", err)
+			}
 		}
 
 		if err := tx.DeleteConnector(ctx, id); err != nil {
@@ -276,6 +291,10 @@ func (s *Connectors) Delete(ctx context.Context, client domain.Client, actor, id
 	})
 	if err != nil {
 		return err
+	}
+
+	if forgotten != nil {
+		forgotten()
 	}
 
 	s.changed(domain.ActionDeleted, id)
@@ -416,7 +435,7 @@ func (s *Connectors) check(connector domain.Connector) (domain.Connector, ports.
 		return domain.Connector{}, nil, domain.Invalid("the connector's config must be an object")
 	}
 
-	if err := refuseCredentials(config); err != nil {
+	if err := RefuseCredentials(config); err != nil {
 		return domain.Connector{}, nil, err
 	}
 
@@ -511,7 +530,7 @@ func (s *Connectors) Test(ctx context.Context, id uuid.UUID) (ports.TestResult, 
 		ctx context.Context, plugin ports.ConnectorPlugin, cfg, secret json.RawMessage,
 	) (ports.TestResult, error) {
 		result, err := plugin.Test(ctx, cfg, secret)
-		result.Message = domain.CleanReason(hideSecret(result.Message, secret))
+		result.Message = domain.CleanReason(HideSecret(result.Message, secret))
 
 		return result, err
 	})
@@ -551,7 +570,7 @@ func (s *Connectors) poll(ctx context.Context, id uuid.UUID) (domain.Connector, 
 		ctx context.Context, plugin ports.ConnectorPlugin, cfg, secret json.RawMessage,
 	) (ports.PollResult, error) {
 		result, err := plugin.Poll(ctx, cfg, secret)
-		result.Reason = domain.CleanReason(hideSecret(result.Reason, secret))
+		result.Reason = domain.CleanReason(HideSecret(result.Reason, secret))
 
 		return result, err
 	})
@@ -587,6 +606,8 @@ func (s *Connectors) record(
 
 	at := s.now().UTC()
 
+	var watched func()
+
 	err = s.store.InTx(ctx, func(tx ports.Store) error {
 		if connector, err = tx.LockConnector(ctx, polled.ID); err != nil {
 			return fmt.Errorf("read connector: %w", err)
@@ -603,7 +624,7 @@ func (s *Connectors) record(
 			LatencyMS:  result.LatencyMS,
 			Payload:    result.Payload,
 			RecordedAt: at,
-		}, result.Samples)
+		}, result.Samples, Watch(s.watcher, tx, domain.Observation{Reason: result.Reason, Connector: &connector}, &watched))
 		if err != nil {
 			return err
 		}
@@ -616,6 +637,10 @@ func (s *Connectors) record(
 	})
 	if err != nil {
 		return domain.Connector{}, domain.Snapshot{}, err
+	}
+
+	if watched != nil {
+		watched()
 	}
 
 	connector.LastStatus, connector.LastError, connector.LastPolledAt = result.Status, result.Reason, &at
@@ -678,7 +703,7 @@ func call[T any](
 	defer func() {
 		if cause := recover(); cause != nil {
 			s.log.Error(ctx, "connector panicked", "kind", string(connector.Kind), "connector_id", connector.ID.String(),
-				"panic", hideSecret(fmt.Sprint(cause), secret), "stack", string(debug.Stack()))
+				"panic", HideSecret(fmt.Sprint(cause), secret), "stack", string(debug.Stack()))
 
 			err = fmt.Errorf("%w: it answered with something unexpected", domain.ErrConnectorFailed)
 		}
@@ -700,7 +725,7 @@ func call[T any](
 		return result, fmt.Errorf("%w: no answer in time", domain.ErrConnectorFailed)
 	}
 
-	return result, fmt.Errorf("%w: %s", domain.ErrConnectorFailed, domain.CleanReason(hideSecret(err.Error(), secret)))
+	return result, fmt.Errorf("%w: %s", domain.ErrConnectorFailed, domain.CleanReason(HideSecret(err.Error(), secret)))
 }
 
 // Targets lists the connectors to poll.

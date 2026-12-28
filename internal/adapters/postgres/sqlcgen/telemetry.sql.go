@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addSnapshot = `-- name: AddSnapshot :one
@@ -83,6 +84,47 @@ func (q *Queries) AddToRollups(ctx context.Context, arg AddToRollupsParams) erro
 		arg.MetricKeys,
 		arg.Buckets,
 		arg.Vals,
+	)
+	return err
+}
+
+const addToUptime = `-- name: AddToUptime :exec
+INSERT INTO uptime_daily (
+    source_kind, source_id, day, samples_total, samples_ok, samples_degraded, samples_error, latency_sum_ms, latency_count
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (source_kind, source_id, day) DO UPDATE
+SET samples_total = uptime_daily.samples_total + EXCLUDED.samples_total,
+    samples_ok = uptime_daily.samples_ok + EXCLUDED.samples_ok,
+    samples_degraded = uptime_daily.samples_degraded + EXCLUDED.samples_degraded,
+    samples_error = uptime_daily.samples_error + EXCLUDED.samples_error,
+    latency_sum_ms = uptime_daily.latency_sum_ms + EXCLUDED.latency_sum_ms,
+    latency_count = uptime_daily.latency_count + EXCLUDED.latency_count
+`
+
+type AddToUptimeParams struct {
+	SourceKind      string
+	SourceID        uuid.UUID
+	Day             pgtype.Date
+	SamplesTotal    int32
+	SamplesOk       int32
+	SamplesDegraded int32
+	SamplesError    int32
+	LatencySumMs    float64
+	LatencyCount    int32
+}
+
+func (q *Queries) AddToUptime(ctx context.Context, arg AddToUptimeParams) error {
+	_, err := q.db.Exec(ctx, addToUptime,
+		arg.SourceKind,
+		arg.SourceID,
+		arg.Day,
+		arg.SamplesTotal,
+		arg.SamplesOk,
+		arg.SamplesDegraded,
+		arg.SamplesError,
+		arg.LatencySumMs,
+		arg.LatencyCount,
 	)
 	return err
 }
@@ -169,6 +211,21 @@ type DeleteSnapshotsOfParams struct {
 
 func (q *Queries) DeleteSnapshotsOf(ctx context.Context, arg DeleteSnapshotsOfParams) error {
 	_, err := q.db.Exec(ctx, deleteSnapshotsOf, arg.SourceKind, arg.SourceID)
+	return err
+}
+
+const deleteUptimeOf = `-- name: DeleteUptimeOf :exec
+DELETE FROM uptime_daily
+WHERE source_kind = $1 AND source_id = $2
+`
+
+type DeleteUptimeOfParams struct {
+	SourceKind string
+	SourceID   uuid.UUID
+}
+
+func (q *Queries) DeleteUptimeOf(ctx context.Context, arg DeleteUptimeOfParams) error {
+	_, err := q.db.Exec(ctx, deleteUptimeOf, arg.SourceKind, arg.SourceID)
 	return err
 }
 
@@ -366,6 +423,57 @@ func (q *Queries) RollupsSince(ctx context.Context, arg RollupsSinceParams) ([]T
 	return items, nil
 }
 
+const snapshotPage = `-- name: SnapshotPage :many
+SELECT id, source_kind, source_id, status, latency_ms, payload, metrics, recorded_at FROM telemetry_snapshots
+WHERE source_kind = $1 AND source_id = $2
+  AND (recorded_at, id) > ($3::timestamptz, $4::bigint)
+ORDER BY recorded_at, id
+LIMIT $5
+`
+
+type SnapshotPageParams struct {
+	SourceKind string
+	SourceID   uuid.UUID
+	After      time.Time
+	AfterID    int64
+	MaxRows    int32
+}
+
+func (q *Queries) SnapshotPage(ctx context.Context, arg SnapshotPageParams) ([]TelemetrySnapshot, error) {
+	rows, err := q.db.Query(ctx, snapshotPage,
+		arg.SourceKind,
+		arg.SourceID,
+		arg.After,
+		arg.AfterID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TelemetrySnapshot{}
+	for rows.Next() {
+		var i TelemetrySnapshot
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceKind,
+			&i.SourceID,
+			&i.Status,
+			&i.LatencyMs,
+			&i.Payload,
+			&i.Metrics,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const snapshotsSince = `-- name: SnapshotsSince :many
 SELECT id, source_id, status, latency_ms, metrics, recorded_at
 FROM telemetry_snapshots
@@ -404,6 +512,48 @@ func (q *Queries) SnapshotsSince(ctx context.Context, arg SnapshotsSinceParams) 
 			&i.LatencyMs,
 			&i.Metrics,
 			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const uptimeDays = `-- name: UptimeDays :many
+SELECT source_kind, source_id, day, samples_total, samples_ok, samples_degraded, samples_error, latency_sum_ms, latency_count FROM uptime_daily
+WHERE source_kind = $1 AND source_id = $2 AND day >= $3
+ORDER BY day
+`
+
+type UptimeDaysParams struct {
+	SourceKind string
+	SourceID   uuid.UUID
+	Since      pgtype.Date
+}
+
+func (q *Queries) UptimeDays(ctx context.Context, arg UptimeDaysParams) ([]UptimeDaily, error) {
+	rows, err := q.db.Query(ctx, uptimeDays, arg.SourceKind, arg.SourceID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UptimeDaily{}
+	for rows.Next() {
+		var i UptimeDaily
+		if err := rows.Scan(
+			&i.SourceKind,
+			&i.SourceID,
+			&i.Day,
+			&i.SamplesTotal,
+			&i.SamplesOk,
+			&i.SamplesDegraded,
+			&i.SamplesError,
+			&i.LatencySumMs,
+			&i.LatencyCount,
 		); err != nil {
 			return nil, err
 		}

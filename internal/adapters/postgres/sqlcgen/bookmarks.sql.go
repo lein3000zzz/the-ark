@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 )
@@ -14,10 +15,10 @@ import (
 const createBookmark = `-- name: CreateBookmark :one
 INSERT INTO bookmarks (
     id, group_name, title, url, description, icon,
-    probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position
+    probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, probe_assertions
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at, probe_assertions
 `
 
 type CreateBookmarkParams struct {
@@ -32,6 +33,7 @@ type CreateBookmarkParams struct {
 	ProbeIntervalSec   int32
 	ProbeTlsSkipVerify bool
 	Position           int32
+	ProbeAssertions    json.RawMessage
 }
 
 func (q *Queries) CreateBookmark(ctx context.Context, arg CreateBookmarkParams) (Bookmark, error) {
@@ -47,6 +49,7 @@ func (q *Queries) CreateBookmark(ctx context.Context, arg CreateBookmarkParams) 
 		arg.ProbeIntervalSec,
 		arg.ProbeTlsSkipVerify,
 		arg.Position,
+		arg.ProbeAssertions,
 	)
 	var i Bookmark
 	err := row.Scan(
@@ -63,6 +66,7 @@ func (q *Queries) CreateBookmark(ctx context.Context, arg CreateBookmarkParams) 
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProbeAssertions,
 	)
 	return i, err
 }
@@ -81,7 +85,7 @@ func (q *Queries) DeleteBookmark(ctx context.Context, id uuid.UUID) (int64, erro
 }
 
 const getBookmark = `-- name: GetBookmark :one
-SELECT id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at FROM bookmarks
+SELECT id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at, probe_assertions FROM bookmarks
 WHERE id = $1
 `
 
@@ -102,12 +106,13 @@ func (q *Queries) GetBookmark(ctx context.Context, id uuid.UUID) (Bookmark, erro
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProbeAssertions,
 	)
 	return i, err
 }
 
 const listBookmarks = `-- name: ListBookmarks :many
-SELECT id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at FROM bookmarks
+SELECT id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at, probe_assertions FROM bookmarks
 ORDER BY position, created_at, id
 `
 
@@ -134,6 +139,7 @@ func (q *Queries) ListBookmarks(ctx context.Context) ([]Bookmark, error) {
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProbeAssertions,
 		); err != nil {
 			return nil, err
 		}
@@ -146,7 +152,7 @@ func (q *Queries) ListBookmarks(ctx context.Context) ([]Bookmark, error) {
 }
 
 const lockBookmark = `-- name: LockBookmark :one
-SELECT id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at FROM bookmarks
+SELECT id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at, probe_assertions FROM bookmarks
 WHERE id = $1
 FOR UPDATE
 `
@@ -168,6 +174,7 @@ func (q *Queries) LockBookmark(ctx context.Context, id uuid.UUID) (Bookmark, err
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProbeAssertions,
 	)
 	return i, err
 }
@@ -203,9 +210,10 @@ SET group_name = $2,
     probe_target = $8,
     probe_interval_sec = $9,
     probe_tls_skip_verify = $10,
+    probe_assertions = $11,
     updated_at = now()
 WHERE id = $1
-RETURNING id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at
+RETURNING id, group_name, title, url, description, icon, probe_type, probe_target, probe_interval_sec, probe_tls_skip_verify, position, created_at, updated_at, probe_assertions
 `
 
 type UpdateBookmarkParams struct {
@@ -219,6 +227,7 @@ type UpdateBookmarkParams struct {
 	ProbeTarget        string
 	ProbeIntervalSec   int32
 	ProbeTlsSkipVerify bool
+	ProbeAssertions    json.RawMessage
 }
 
 func (q *Queries) UpdateBookmark(ctx context.Context, arg UpdateBookmarkParams) (Bookmark, error) {
@@ -233,6 +242,7 @@ func (q *Queries) UpdateBookmark(ctx context.Context, arg UpdateBookmarkParams) 
 		arg.ProbeTarget,
 		arg.ProbeIntervalSec,
 		arg.ProbeTlsSkipVerify,
+		arg.ProbeAssertions,
 	)
 	var i Bookmark
 	err := row.Scan(
@@ -249,6 +259,7 @@ func (q *Queries) UpdateBookmark(ctx context.Context, arg UpdateBookmarkParams) 
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProbeAssertions,
 	)
 	return i, err
 }

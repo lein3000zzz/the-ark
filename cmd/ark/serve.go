@@ -15,6 +15,9 @@ import (
 
 	"github.com/lein3000zzz/the-ark/internal/adapters/github"
 	"github.com/lein3000zzz/the-ark/internal/adapters/httpapi"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/alerts/email"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/alerts/telegram"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/alerts/webhook"
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/cliproxy"
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/grafana"
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/proxmox"
@@ -25,6 +28,7 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/config"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
+	"github.com/lein3000zzz/the-ark/internal/core/services/alerts"
 	"github.com/lein3000zzz/the-ark/internal/core/services/auth"
 	"github.com/lein3000zzz/the-ark/internal/core/services/backup"
 	"github.com/lein3000zzz/the-ark/internal/core/services/bookmarks"
@@ -104,6 +108,7 @@ type application struct {
 	scheduler  *telemetry.Scheduler
 	connectors *telemetry.Connectors
 	updates    *updates.Service
+	alerts     *alerts.Service
 	// plugins may get more of them while everything runs.
 	plugins *ports.PluginRegistry
 }
@@ -114,7 +119,7 @@ type database struct {
 	pinger ports.DBPinger
 }
 
-// poll starts the scheduler, and the looking for updates. The function it returns stops them and
+// poll starts the scheduler, the looking for updates, and what sends alerts. The function it returns stops them and
 // every other poll in the background, and waits for those in progress, as they still need the
 // database.
 func (a *application) poll(ctx context.Context) func() {
@@ -124,21 +129,26 @@ func (a *application) poll(ctx context.Context) func() {
 
 	group.Go(func() { a.scheduler.Run(ctx) })
 	group.Go(func() { a.updates.Run(ctx) })
+	group.Go(func() { a.alerts.Run(ctx) })
 
 	return func() {
 		cancel()
 		a.connectors.Close()
+		a.alerts.Close()
 		group.Wait()
 	}
 }
 
 // newPlugins returns the plugins that come with this version.
-func newPlugins(cfg config.Config) (*ports.PluginRegistry, error) {
+func newPlugins(cfg config.Config, store ports.UserStore, mailer ports.Mailer, log logging.Logger) (*ports.PluginRegistry, error) {
 	return ports.NewPluginRegistry(
 		proxmox.New(cfg.ConnectorProxy),
 		tailscale.New(cfg.ConnectorProxy),
 		grafana.New(cfg.ConnectorProxy),
 		cliproxy.New(cfg.ConnectorProxy),
+		telegram.New(telegram.Options{PublicURL: cfg.PublicURL, Log: log}),
+		email.New(mailer, store),
+		webhook.New(cfg.ConnectorProxy),
 	)
 }
 
@@ -155,17 +165,23 @@ func newApplication(
 
 	mailSettings, sender := newMail(store, secrets, stack.Logger)
 
-	authService, err := newAuth(cfg, store, sender, stack.Logger)
+	registry, err := newPlugins(cfg, store, sender, stack.Logger)
+	if err != nil {
+		return nil, err
+	}
+
+	hub, streams := events.New(), httpapi.NewEventStreams()
+	alertService := alerts.New(alerts.Options{
+		Store: store, Vault: secrets, Registry: registry, Events: hub, DB: db.pinger, Log: stack.Logger, PublicURL: cfg.PublicURL,
+		GroupWindow: cfg.AlertGroupWindow,
+	})
+
+	authService, err := newAuth(cfg, store, sender, alertService, stack.Logger)
 	if err != nil {
 		return nil, err
 	}
 
 	if err := bootstrap(ctx, cfg, authService, stack.Logger); err != nil {
-		return nil, err
-	}
-
-	registry, err := newPlugins(cfg)
-	if err != nil {
 		return nil, err
 	}
 
@@ -177,11 +193,10 @@ func newApplication(
 		PublicURL: cfg.PublicURL,
 	}
 
-	hub, streams := events.New(), httpapi.NewEventStreams()
-	bookmarkService := bookmarks.New(bookmarks.Options{Store: store, Events: hub})
+	bookmarkService := bookmarks.New(bookmarks.Options{Store: store, Events: hub, Watcher: alertService})
 	widgetService := widgets.New(store, registry, hub)
 	connectors := telemetry.NewConnectors(telemetry.Options{
-		Store: store, Vault: secrets, Registry: registry, Events: hub, Log: stack.Logger,
+		Store: store, Vault: secrets, Registry: registry, Events: hub, Watcher: alertService, Ark: alertService, Log: stack.Logger,
 	})
 
 	health := system.New(db.pinger, store, sender, installation, stack.Logger)
@@ -197,6 +212,7 @@ func newApplication(
 		Updater:      updaterclient.New(cfg.UpdaterURL, cfg.UpdaterToken.Reveal()),
 		Mailer:       sender,
 		Events:       hub,
+		Ark:          alertService,
 		Log:          stack.Logger,
 		Installation: installation,
 		Interval:     cfg.UpdateCheckInterval,
@@ -214,13 +230,17 @@ func newApplication(
 		return nil, err
 	}
 
+	alertService.Attach(map[domain.SourceKind]alerts.Prober{
+		domain.SourceBookmark: bookmarkService, domain.SourceConnector: connectors,
+	}, scheduler.Beating)
+
 	api, err := httpapi.NewRouter(httpapi.Options{
 		System: health,
 		Auth:   authService,
 		Mail:   mail.New(store, mailSettings, sender, cfg.PublicURL),
 		Backup: backup.New(backup.Options{
 			Store: store, Mail: mailSettings, Bookmarks: bookmarkService, Widgets: widgetService,
-			Connectors: connectors, Embeds: embedService, Installation: installation,
+			Connectors: connectors, Embeds: embedService, Alerts: alertService, Installation: installation,
 		}),
 		Bookmarks:      bookmarkService,
 		Widgets:        widgetService,
@@ -228,6 +248,7 @@ func newApplication(
 		Connectors:     connectors,
 		Search:         search.New(store, registry),
 		Updates:        updateService,
+		Alerts:         alertService,
 		Events:         hub,
 		Streams:        streams,
 		PublicURL:      cfg.PublicURL,
@@ -241,7 +262,7 @@ func newApplication(
 
 	return &application{
 		api: api, streams: streams, scheduler: scheduler, connectors: connectors, updates: updateService,
-		plugins: registry,
+		alerts: alertService, plugins: registry,
 	}, nil
 }
 

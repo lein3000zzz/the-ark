@@ -28,6 +28,7 @@ const bookmark: BookmarkBody = {
   description: '<b>bold</b>',
   icon: '🎬',
   probe: { type: 'http', interval_sec: 60 },
+  probe_assertions: {},
   last: {
     status: 'degraded',
     latency_ms: 42,
@@ -94,6 +95,33 @@ describe('Bookmarks', () => {
 
     expect(html).not.toContain('Unknown')
     expect(html).not.toContain('Check Films now')
+    expect(html).not.toContain('Alert me')
+  })
+
+  it.each(['cards', 'status'])('leads to an alert about each that is checked, as %s', (layout) => {
+    const html = bookmarks([bookmark], undefined, false, { layout })
+
+    expect(html).toContain('aria-label="Alert me about Films"')
+    expect(html).toContain(
+      'href="/alerts?tab=rules&amp;new=1&amp;source_kind=bookmark&amp;source_id=a"',
+    )
+    expect(bookmarks([bookmark], undefined, true, { layout })).not.toContain('Alert me')
+  })
+
+  it.each(['cards', 'status'])('says once what was not as expected, as %s', (layout) => {
+    const failed = (reason: string | undefined, assertion_error: string) =>
+      bookmarks(
+        [{ ...bookmark, last: { ...bookmark.last!, reason, assertion_error } }],
+        'Media',
+        false,
+        {
+          layout,
+        },
+      )
+
+    expect(failed('no canary', 'no canary').match(/no canary/g)).toHaveLength(1)
+    expect(failed(undefined, 'no canary').match(/no canary/g)).toHaveLength(1)
+    expect(failed('answered 404', 'no canary')).toMatch(/answered 404.*no canary/)
   })
 })
 
@@ -372,6 +400,15 @@ describe('WidgetGrid', () => {
     expect(html).toContain('href="/embeds?new=bookmarks"')
     expect(html).toContain('aria-label="Share or embed Links"')
     expect(html).not.toContain('Share or embed Systems')
+  })
+
+  it('leads to an alert about what a widget shows, but not while it is arranged', () => {
+    const html = grid(false)
+
+    expect(html).toContain('href="/alerts?tab=rules&amp;new=1&amp;source_kind=bookmark"')
+    expect(html).toContain('href="/alerts?tab=rules&amp;new=1&amp;source_kind=connector"')
+    expect(html.match(/Alert me about/g)).toHaveLength(4)
+    expect(grid(true)).not.toContain('Alert me')
   })
 
   it('has a handle for the pointer and one for the keys on every widget', () => {

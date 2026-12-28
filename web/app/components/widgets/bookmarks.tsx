@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { createBrowserClient, type BookmarkBody, type WidgetBody } from '~/api/client'
+import { AlertBell } from '~/components/alert-bell'
 import { StateChip } from '~/components/state-chip'
 import { formatLatency, formatTime } from '~/lib/health'
 import { webAddress } from '~/lib/links'
@@ -19,6 +20,7 @@ import {
   Icon,
   IconButton,
   isProbed,
+  Reason,
   Uptime,
   useProbe,
   type BookmarkProps,
@@ -125,7 +127,7 @@ export function Bookmarks({ bookmarks: saved, group, config, editing, onChanged 
                 onHistory={() => setOpen({ what: 'history', id: bookmark.id })}
                 onProbed={() => void onChanged()}
               >
-                {editing && (
+                {editing ? (
                   <>
                     <IconButton
                       label={`Move ${bookmark.title} back`}
@@ -144,6 +146,14 @@ export function Bookmarks({ bookmarks: saved, group, config, editing, onChanged 
                       <ArrowRight size={13} aria-hidden />
                     </IconButton>
                   </>
+                ) : (
+                  // Nothing is ever heard of one that is not checked.
+                  isProbed(bookmark) && (
+                    <AlertBell
+                      name={bookmark.title}
+                      prefill={{ source_kind: 'bookmark', source_id: bookmark.id }}
+                    />
+                  )
                 )}
               </Item>
             ))}
@@ -253,7 +263,7 @@ function Card({ bookmark, settings, now, onEdit, onHistory, onProbed, children }
               {settings.show_tls && <CertificateChip expires={last?.tls_expires_at} now={now} />}
             </p>
           )}
-          {last?.reason && <p className="text-xs break-words text-destructive">{last.reason}</p>}
+          <Reason last={last} />
           {settings.show_sparklines && <Checks recent={recent} />}
         </>
       )}
