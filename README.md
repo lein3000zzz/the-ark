@@ -3,7 +3,7 @@
 Self-hosted homelab dashboard and embeddable telemetry hub written in Go and TypeScript.
 
 - Customizable 4-column widget grid, command palette (`Cmd+K` / `Ctrl+K`), and service bookmarks with HTTP/TCP health probes
-- Connectors for Proxmox VE (including guarded VM/LXC power actions), Tailscale, Grafana, and CLIProxyAPI
+- Connectors for Proxmox VE (including guarded VM/LXC power actions), Tailscale, Grafana, and CLIProxyAPI (including guarded management actions)
 - Tokenized `/embed/<token>` iframes and `/badge/<token>.svg` shields with default field redaction and `frame-ancestors` CSP
 - Password auth with 6-digit email 2FA over SMTP (tested with Stalwart), trusted devices, optional Tailscale fast-path, recovery codes, and audit logs
 - Periodic GitHub release checks with manual UI updates and automatic rollback via a Docker Compose updater sidecar
@@ -86,7 +86,7 @@ Add and test connectors from their respective pages. Raw telemetry snapshots are
 - Proxmox VE: create a `PVEAuditor` API token (`pveum user add ark@pve`, `pveum acl modify / --users ark@pve --roles PVEAuditor`, `pveum user token add ark@pve dashboard --privsep 0`). To enable VM/LXC power actions, opt in on the connector and grant `VM.PowerMgmt` on `/vms` (`pveum role add ArkPower --privs VM.PowerMgmt`, `pveum acl modify /vms --users ark@pve --roles PVEAuditor,ArkPower`). Destructive `stop` and `shutdown` actions require typing the guest name and are logged to the audit log.
 - Tailscale: create an OAuth client with `devices:core:read` (recommended, non-expiring) or a 90-day API key.
 - Grafana: create a `Viewer` service account token. Supports firing/pending alerts, dashboard search in `Cmd+K`, and up to 12 Prometheus/Loki metric query cards rendered with `uPlot`.
-- CLIProxyAPI: enable `remote-management` in [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)'s `config.yaml` and enter the base URL (without `/v1`) and management secret key.
+- CLIProxyAPI: enable `remote-management` in [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)'s `config.yaml` and enter the base URL (without `/v1`) and management secret key. The page shows quotas and balances, models, accounts, plugins, runtime settings and redacted logs. To enable, disable, verify or reset accounts, renew tokens and change runtime settings, opt in with "Allow management actions" on the connector. Every action is logged to the audit log.
 
 ## Embeds and badges
 

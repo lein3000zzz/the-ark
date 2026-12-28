@@ -49,7 +49,9 @@ type fake struct {
 	// quotas are the answers by index.
 	quotas map[string]answer
 	asked  map[string]int
-	wrong  int
+	// sent are the requests that were not for reading, with their bodies.
+	sent  []string
+	wrong int
 }
 
 func newFake(t *testing.T, answers map[string]answer) *fake {
@@ -79,16 +81,22 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	f.asked[r.URL.Path]++
-	given, ok := f.answers[r.URL.Path]
+	raw, _ := io.ReadAll(r.Body)
+
+	// Some answers depend on the query, or are for something else than reading.
+	given, ok := f.answers[r.URL.RequestURI()]
+	if !ok {
+		given, ok = f.answers[r.URL.Path]
+	}
 
 	if r.URL.Path == quotaPath && r.Method == http.MethodPost {
 		var body map[string]string
 
-		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &body)
-		given, ok = f.quotas[body["auth_index"]]
+		given, ok = f.quotas[strings.TrimSuffix(body["auth_index"]+" "+body["plugin_id"], " ")]
 	} else if r.Method != http.MethodGet {
-		ok = false
+		f.sent = append(f.sent, strings.TrimSpace(r.Method+" "+r.URL.RequestURI()+" "+string(raw)))
+		given, ok = f.answers[r.Method+" "+r.URL.Path]
 	}
 
 	if !ok {
@@ -293,7 +301,7 @@ func TestAccounts(t *testing.T) {
 	assert.Equal(t, domain.StatusDegraded, result.Status)
 	assert.Equal(t, "2 accounts with an error: Broken, New; 2 accounts cooling down: bob@example.com, globex-carl", result.Reason)
 
-	byLabel := map[string]account{}
+	byLabel := map[string]*account{}
 	for _, one := range found.Accounts {
 		byLabel[one.Label] = one
 	}

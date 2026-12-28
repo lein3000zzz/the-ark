@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,23 @@ func (t *text) UnmarshalJSON(raw []byte) error {
 	var number json.Number
 	if json.Unmarshal(raw, &number) == nil {
 		*t = text(number)
+	}
+
+	return nil
+}
+
+// number is a whole number that some versions write as a text, or nil if there is none.
+type number struct{ value *int64 }
+
+// UnmarshalJSON takes numbers and texts. What is neither is no number.
+func (n *number) UnmarshalJSON(raw []byte) error {
+	var written text
+	if err := written.UnmarshalJSON(raw); err != nil {
+		return err
+	}
+
+	if value, err := strconv.ParseInt(strings.TrimSpace(string(written)), 10, 64); err == nil {
+		n.value = &value
 	}
 
 	return nil
@@ -90,6 +108,12 @@ type authFile struct {
 	Quota         observation            `json:"quota"`
 	ModelQuotas   map[string]observation `json:"model_quotas"`
 	SupportsQuota bool                   `json:"supports_quota"`
+	// QuotaPluginID is who would be asked. Only newer versions say so.
+	QuotaPluginID string `json:"quota_plugin_id"`
+
+	Priority       number `json:"priority"`
+	Weight         number `json:"weight"`
+	ExcludedModels texts  `json:"excluded_models"`
 }
 
 func (f authFile) provider() string {
@@ -118,13 +142,17 @@ func (f authFile) label(names masks) string {
 		strings.TrimSuffix(f.Name, ".json"), f.ID, "Account")
 }
 
-// describe says how an account is doing. The error of a cooldown that is over is an old one: the
+// describe says how an account is doing, with all of the models that pause. The error of a cooldown that is over is an old one: the
 // account gets the next request, and may well work.
 func (f authFile) describe(h hider, names masks, now time.Time) account {
 	described := account{
 		ID: h.clean(f.id()), Provider: h.clean(f.provider()), Label: h.clean(f.label(names)),
 		Status: statusActive, Models: []modelCooldown{}, Requests: f.Success + f.Failed, Failed: f.Failed,
 		UpdatedAt: cmp.Or(f.UpdatedAt.Time, f.LastRefresh.Time, f.ModTime.Time),
+		AuthIndex: h.clean(string(f.AuthIndex)), FileName: h.clean(f.Name), RuntimeOnly: f.RuntimeOnly,
+		Priority: f.Priority.value, Weight: f.Weight.value, SupportsQuota: f.SupportsQuota,
+		Recent:       append([]bucket{}, f.RecentRequests[max(0, len(f.RecentRequests)-recentBuckets):]...),
+		QuotaSummary: []quotaMetric{}, ExcludedModels: []string{},
 	}
 
 	var (
@@ -144,7 +172,7 @@ func (f authFile) describe(h hider, names masks, now time.Time) account {
 		switch {
 		case cooldown.Scope != "model":
 			paused, reason, retry = true, cause, cmp.Or(cooldown.RetryAt.Time, retry)
-		case len(described.Models) < maxModelCooldowns:
+		default:
 			described.Models = append(described.Models, modelCooldown{
 				Model: h.name(cooldown.ModelKey), Reason: cause, RetryAt: cooldown.RetryAt.Time,
 			})
@@ -174,13 +202,13 @@ func (f authFile) describe(h hider, names masks, now time.Time) account {
 	return described
 }
 
-func compareAccounts(a, b account) int {
+func compareAccounts(a, b *account) int {
 	return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)),
 		cmp.Compare(a.ID, b.ID))
 }
 
 // count adds the accounts to the summary.
-func (s *summary) count(accounts []account) {
+func (s *summary) count(accounts []*account) {
 	var healthy, cooldown, failed, disabled int
 
 	for _, one := range accounts {
@@ -211,17 +239,22 @@ func recentOf(buckets []bucket) (requests, failed int64) {
 	return requests, failed
 }
 
-// readAccounts describes the files, in a steady order, so that keys that begin alike keep their
-// numbers.
-func (s *session) readAccounts(files []authFile) []account {
-	files = slices.Clone(files)
-	slices.SortStableFunc(files, func(a, b authFile) int { return cmp.Compare(a.id(), b.id()) })
+// readAccounts describes the files, one by one. Keys that begin alike get their numbers in a steady
+// order, whatever that of the files is.
+func (s *session) readAccounts(files []authFile) []*account {
+	order := make([]int, len(files))
+	for i := range files {
+		order[i] = i
+	}
+
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(files[a].id(), files[b].id()) })
 
 	names := masks{}
-	accounts := make([]account, 0, len(files))
+	accounts := make([]*account, len(files))
 
-	for _, file := range files {
-		accounts = append(accounts, file.describe(s.hider, names, s.now))
+	for _, i := range order {
+		described := files[i].describe(s.hider, names, s.now)
+		accounts[i] = &described
 	}
 
 	return accounts

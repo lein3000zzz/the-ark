@@ -186,7 +186,7 @@ func (s signals) reset(prefix string) *time.Time {
 func (w quotaWindow) at(now time.Time) quotaWindow {
 	w.RemainingPct = rest.Round(min(max(w.RemainingPct, 0), 100))
 
-	if w.ResetsAt != nil && !w.ResetsAt.After(now) {
+	if w.ResetsAt != nil && !w.ResetsAt.After(now.Add(time.Duration(w.ServerTimeOffsetMS)*time.Millisecond)) {
 		w.RemainingPct, w.ResetsAt, w.Renewed = 100, nil, true
 	}
 

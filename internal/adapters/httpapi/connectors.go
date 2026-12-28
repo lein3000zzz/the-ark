@@ -21,7 +21,7 @@ var connectorsTag = []string{"Connectors"}
 type ConnectorSettings struct {
 	Name            string         `json:"name" minLength:"1" maxLength:"100"`
 	Enabled         *bool          `json:"enabled,omitempty" doc:"Whether it is polled, which it is unless this says otherwise"`
-	Config          map[string]any `json:"config,omitempty" doc:"Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify"`
+	Config          map[string]any `json:"config,omitempty" doc:"Where the system is, and what to read there. The fields depend on the kind. proxmox: base_url, tls_skip_verify, allow_power_actions. tailscale: tailnet, auth_mode, base_url, expiry_warn_days. grafana: base_url, tls_skip_verify, dashboard_tag, starred_only, and up to 12 queries, each with id, title, datasource_uid, expr, unit and legend. cliproxy: base_url, tls_skip_verify, allow_management_actions"`
 	Secret          map[string]any `json:"secret,omitempty" writeOnly:"true" doc:"The credentials, which are never shown again. proxmox: token_id, token_secret. tailscale: client_id and client_secret, or api_key. grafana: service_account_token. cliproxy: management_key. Empty keeps the saved ones, unless the connector now leads somewhere else"`
 	PollIntervalSec int            `json:"poll_interval_sec,omitempty" minimum:"10" maximum:"86400" default:"30"`
 }
