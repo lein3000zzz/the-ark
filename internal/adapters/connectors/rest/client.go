@@ -56,7 +56,7 @@ func IsStatus(err error, code int) bool {
 	return errors.As(err, &status) && status.Code == code
 }
 
-// Client asks HTTP APIs for JSON.
+// Client asks HTTP APIs, mostly for JSON.
 type Client struct{ http *http.Client }
 
 // NewClient returns a Client. A proxy, if there is one, carries all of its connections.
@@ -137,40 +137,11 @@ func (r Request) body() (body io.Reader, contentType string, err error) {
 
 // Do sends a request and decodes the answer, unless into is nil.
 func (c *Client) Do(ctx context.Context, request Request, into any) error {
-	body, contentType, err := request.body()
+	response, err := c.send(ctx, request, "application/json")
 	if err != nil {
 		return err
 	}
-
-	outgoing, err := http.NewRequestWithContext(ctx, request.Method, request.URL, body)
-	if err != nil {
-		return errors.New("the address is not valid")
-	}
-
-	outgoing.Header.Set("Accept", "application/json")
-	outgoing.Header.Set("User-Agent", userAgent)
-
-	if contentType != "" {
-		outgoing.Header.Set("Content-Type", contentType)
-	}
-
-	if request.Authorization != "" {
-		outgoing.Header.Set("Authorization", request.Authorization)
-	}
-
-	response, err := c.http.Do(outgoing)
-	if err != nil {
-		return unreachable(err)
-	}
 	defer func() { _ = response.Body.Close() }()
-
-	if request.Header != nil {
-		maps.Copy(request.Header, response.Header)
-	}
-
-	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return refusal(response, request.Secrets)
-	}
 
 	raw, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
 	if err != nil {
@@ -191,6 +162,68 @@ func (c *Client) Do(ctx context.Context, request Request, into any) error {
 	}
 
 	return nil
+}
+
+// Text sends a request and returns the answer as it came, which is not JSON but a file. Of a longer
+// one it returns the first limit bytes, and says so. Credentials are not taken out of it.
+func (c *Client) Text(ctx context.Context, request Request, limit int64) (text string, cut bool, err error) {
+	response, err := c.send(ctx, request, "*/*")
+	if err != nil {
+		return "", false, err
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil {
+		return "", false, fmt.Errorf("the answer broke off: %w", err)
+	}
+
+	if int64(len(raw)) > limit {
+		return string(raw[:limit]), true, nil
+	}
+
+	return string(raw), false, nil
+}
+
+// send returns an answer that is 2xx, whose body the caller closes.
+func (c *Client) send(ctx context.Context, request Request, accept string) (*http.Response, error) {
+	body, contentType, err := request.body()
+	if err != nil {
+		return nil, err
+	}
+
+	outgoing, err := http.NewRequestWithContext(ctx, request.Method, request.URL, body)
+	if err != nil {
+		return nil, errors.New("the address is not valid")
+	}
+
+	outgoing.Header.Set("Accept", accept)
+	outgoing.Header.Set("User-Agent", userAgent)
+
+	if contentType != "" {
+		outgoing.Header.Set("Content-Type", contentType)
+	}
+
+	if request.Authorization != "" {
+		outgoing.Header.Set("Authorization", request.Authorization)
+	}
+
+	response, err := c.http.Do(outgoing)
+	if err != nil {
+		return nil, unreachable(err)
+	}
+
+	if request.Header != nil {
+		maps.Copy(request.Header, response.Header)
+	}
+
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		defer func() { _ = response.Body.Close() }()
+
+		return nil, refusal(response, request.Secrets)
+	}
+
+	return response, nil
 }
 
 // unreachable leaves out the address, which everyone who sees the error knows.

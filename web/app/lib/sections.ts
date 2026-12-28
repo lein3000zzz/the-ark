@@ -24,7 +24,7 @@ export const SECTIONS: Section[] = [
   {
     slug: 'cliproxy',
     title: 'CLIProxy',
-    summary: 'Accounts, what is left of their quotas, and the requests of the proxy.',
+    summary: 'Quotas, models, accounts and logs of the proxy.',
   },
   {
     slug: 'embeds',

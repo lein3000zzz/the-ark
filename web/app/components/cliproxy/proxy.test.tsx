@@ -11,6 +11,9 @@ const connector = connectorOf({ kind: 'cliproxy', name: 'Lab' })
 
 const account = {
   id: 'a1',
+  auth_index: 'a1',
+  file_name: 'ada.json',
+  runtime_only: false,
   provider: 'acme',
   label: 'ada@example.com',
   plan: 'pro',
@@ -21,6 +24,29 @@ const account = {
   requests: 2000,
   failed: 100,
   updated_at: '2026-01-02T01:00:00Z',
+  tier: 'Tier 3',
+  tier_id: 't-3',
+  priority: 5,
+  weight: null,
+  recent_requests: [
+    { success: 0, failed: 0 },
+    { success: 30, failed: 2 },
+  ],
+  supports_quota: true,
+  quota_summary: [
+    {
+      key: 'balance',
+      label: 'Balance',
+      value: 1234.5,
+      unit: '',
+      format: 'currency' as const,
+      currency: 'EUR',
+      plugin: 'quota-one',
+    },
+  ],
+  quota_observed_at: '2026-01-02T03:00:00Z',
+  models_count: 2,
+  excluded_models: ['*-preview'],
 }
 
 const quota = {
@@ -29,9 +55,13 @@ const quota = {
   account: 'ada@example.com',
   group: '',
   window: '5h',
+  description: 'Rolling window',
+  plugin: 'quota-one',
   remaining_pct: 4.5,
-  resets_at: '2026-01-02T05:04:05Z',
+  resets_at: '2026-01-02T05:14:05Z',
   observed_at: null,
+  // Where the provider is, it is ten minutes later.
+  server_time_offset_ms: 600_000,
   renewed: false,
   disabled: false,
 }
@@ -39,6 +69,9 @@ const quota = {
 const payload: CLIProxyPayload = {
   summary: {
     version: '6.9.49',
+    latest_version: '6.9.50',
+    update_available: true,
+    models_total: 2,
     in_flight: 3,
     accounts_total: 2,
     accounts_healthy: 1,
@@ -109,14 +142,61 @@ const payload: CLIProxyPayload = {
       },
     ],
   },
+  models: [
+    {
+      id: 'big-1',
+      display_name: 'Big One',
+      owned_by: 'acme labs',
+      providers: ['acme'],
+      accounts: ['a1', 'a2'],
+      accounts_total: 2,
+      available_count: 1,
+      excluded_by: [],
+      cooling_down: [{ account_id: 'a1', reason: 'quota', retry_at: '2026-01-02T03:14:05Z' }],
+    },
+    {
+      id: 'old-1',
+      display_name: '',
+      owned_by: '',
+      providers: ['globex'],
+      accounts: [],
+      accounts_total: 0,
+      available_count: 0,
+      excluded_by: ['a2'],
+      cooling_down: [],
+    },
+  ],
+  plugins: [
+    {
+      id: 'quota-one',
+      name: 'Quota One',
+      version: '1.2.0',
+      enabled: true,
+      effective_enabled: true,
+      priority: 10,
+      supports_oauth: true,
+      supports_quota: true,
+      quota_provider: 'acme',
+    },
+  ],
+  switches: {
+    switch_project: true,
+    switch_preview_model: false,
+    debug: false,
+    request_log: false,
+    logging_to_file: true,
+    usage_statistics_enabled: null,
+  },
+  capabilities: { allow_management_actions: false },
   notes: [],
 }
 
-const page = (more: Partial<CLIProxyPayload> = {}, address?: string) =>
-  renderPage(
-    <Proxy connector={connector} snapshot={snapshotOf({ ...payload, ...more })} />,
-    address,
-  )
+const page = (more: Partial<CLIProxyPayload> = {}, address?: string, one = connector) =>
+  renderPage(<Proxy connector={one} snapshot={snapshotOf({ ...payload, ...more })} />, address)
+
+/** The page of a proxy that may be changed. */
+const openPage = (address?: string) =>
+  page({}, address, { ...connector, config: { allow_management_actions: true } })
 
 describe('Proxy', () => {
   it('shows the numbers, the quotas and the accounts', () => {
@@ -130,15 +210,75 @@ describe('Proxy', () => {
     expect(html).toContain('4.5% left')
     expect(html).toContain('resets in 2 h 0 min')
     expect(html).toContain('aria-label="ada@example.com 5h"')
+    expect(html).toContain('Rolling window')
+    expect(html).toContain('€1,234.50')
+    expect(html).toContain('Tier 3')
+    expect(html).toContain('Quota One')
     expect(html).toContain('Almost used up')
     expect(html).toContain('1 window of disabled accounts left out')
     expect(html).not.toContain('Small models')
+    expect(html).toContain('Cooling down, again in 30 min')
+    expect(html).toContain('Update to 6.9.50 available')
+    expect(html).toContain('The proxy, at globex, api.globex.example')
+    expect(html).toContain('<option value="quota.acme.remaining_pct">')
+  })
+
+  it('has a tab for the accounts and the plugins', () => {
+    const html = page({}, '/?tab=accounts')
+
     expect(html).toContain('Cooling down')
     expect(html).toContain('&lt;i&gt;limit&lt;/i&gt; reached')
     expect(html).toContain('Tried again in 30 min')
     expect(html).toContain('big-1: quota, again in 10 min')
-    expect(html).toContain('The proxy, at globex, api.globex.example')
-    expect(html).toContain('<option value="quota.acme.remaining_pct">')
+    expect(html).toContain('Priority 5')
+    expect(html).toContain('32 requests in the last hour, 2 failed')
+    expect(html).toContain('Quota: acme')
+    expect(html).toContain('1.2.0')
+    expect(html).toContain('Read-only')
+    expect(html).not.toContain('Disable')
+    expect(html).not.toContain('Verify')
+  })
+
+  it('has a tab for the models, which a link can search in', () => {
+    const html = page({}, '/?tab=models&q=OLD')
+
+    expect(html).toContain('value="OLD"')
+    expect(html).toContain('1 of 2')
+    expect(html).toContain('Excluded by 1')
+    expect(html).not.toContain('Big One')
+    expect(page({}, '/?tab=models')).toContain('1 of 2 accounts')
+    expect(page({}, '/?tab=models')).toContain('ada@example.com: quota, again in 10 min')
+    expect(page({}, '/?tab=models')).toContain('Refresh models')
+  })
+
+  it('has a tab for the settings and the logs', () => {
+    const html = page({}, '/?tab=logs')
+
+    expect(html).toContain('Not known')
+    expect(html).toContain('aria-label="Reading the log"')
+    expect(html).not.toContain('role="switch"')
+    expect(openPage('/?tab=logs').match(/role="switch"/g)).toHaveLength(5)
+    expect(openPage('/?tab=logs').match(/checked=""/g)).toHaveLength(2)
+  })
+
+  it('offers what is allowed, and reading again always', () => {
+    const locked = page()
+    const open = openPage()
+
+    expect(locked).toContain('Refresh quotas')
+    expect(locked).toContain('aria-label="Refresh: ada@example.com"')
+    expect(locked).toContain('Management actions are turned off for this connector.')
+    expect(locked).not.toContain('Reset')
+
+    expect(open).toContain('aria-label="Reset cooldown: ada@example.com"')
+    expect(open).toContain('aria-label="Reset quota: ada@example.com"')
+    expect(open).not.toContain('Read-only')
+
+    const accounts = openPage('/?tab=accounts')
+
+    expect(accounts).toContain('aria-label="Verify: Bob"')
+    expect(accounts).toContain('aria-label="Disable: Bob"')
+    expect(accounts).toContain('Renew tokens')
   })
 
   it('does not write zero for what a version does not say', () => {
@@ -162,7 +302,10 @@ describe('Proxy', () => {
   })
 
   it('says so when there is nothing', () => {
-    expect(page({ quotas: [] })).toContain('No quota is known')
+    expect(page({ quotas: [], accounts: [] })).toContain('No quota is known')
+    expect(page({ quotas: [], accounts: [{ ...account, quota_summary: [] }] })).toContain(
+      'Its provider has said nothing about it yet.',
+    )
     expect(renderPage(<Proxy connector={connector} snapshot={snapshotOf({})} />)).toContain(
       'nothing to show yet',
     )
@@ -177,10 +320,18 @@ it('has a form that never shows the key', () => {
   data.set('tls_skip_verify', 'on')
 
   expect(CLIPROXY_FORM.read(data)).toEqual({
-    config: { base_url: 'http://proxy:8317', tls_skip_verify: true },
+    config: {
+      base_url: 'http://proxy:8317',
+      tls_skip_verify: true,
+      allow_management_actions: false,
+    },
     secret: { management_key: 'k' },
   })
 
+  data.set('allow_management_actions', 'on')
+  expect(CLIPROXY_FORM.read(data).config).toHaveProperty('allow_management_actions', true)
+  expect(renderPage(CLIPROXY_FORM.fields(connector))).toMatch(/Allow management actions/)
+  expect(renderPage(CLIPROXY_FORM.fields(connector))).not.toContain('checked')
   expect(renderPage(CLIPROXY_FORM.fields(connector))).toMatch(
     /name="management_key"(?![^>]*required)/,
   )

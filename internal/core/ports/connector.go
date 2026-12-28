@@ -56,6 +56,25 @@ type ProxmoxPowerController interface {
 	Power(ctx context.Context, cfg, secret json.RawMessage, command domain.PowerCommand) (upid string, err error)
 }
 
+// CLIProxyManager is for a driver that can look after a CLIProxyAPI. Whether someone may is checked
+// before Manage is called.
+//
+// What they return has no credentials in it, whatever the proxy has written down.
+type CLIProxyManager interface {
+	// ManagementAllowed says whether the config has management actions turned on.
+	ManagementAllowed(cfg json.RawMessage) bool
+	// Manage carries out a command. A domain.InvalidError means that the proxy was asked for
+	// something it does not have, such as an account that is gone. The outcome says which account it
+	// was about also when it failed.
+	Manage(ctx context.Context, cfg, secret json.RawMessage, command domain.ProxyCommand) (domain.ProxyOutcome, error)
+	// Logs reads a part of the log.
+	Logs(ctx context.Context, cfg, secret json.RawMessage, query domain.ProxyLogQuery) (domain.ProxyLogs, error)
+	// ErrorLogs lists the files about requests that failed, the newest first.
+	ErrorLogs(ctx context.Context, cfg, secret json.RawMessage) ([]domain.ProxyErrorLog, error)
+	// ErrorLog reads one of them.
+	ErrorLog(ctx context.Context, cfg, secret json.RawMessage, name string) (domain.ProxyErrorText, error)
+}
+
 // TestResult is how a connection that works looks.
 type TestResult struct {
 	// Message says what answered, such as its name and version.

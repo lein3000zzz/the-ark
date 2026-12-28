@@ -26,14 +26,14 @@ export default function CLIProxyPage({ loaderData }: Route.ComponentProps) {
     <ConnectorPage
       loaded={loaderData}
       title="CLIProxy"
-      summary="Accounts, what is left of their quotas, and the requests of the proxy."
+      summary="Quotas, models, accounts and logs of the proxy."
       form={CLIPROXY_FORM}
       intro={
         <>
           <p>
-            The Ark reads from the management API of CLIProxyAPI, and changes nothing. It is off
-            until there is a key for it. In the settings of the proxy, under{' '}
-            <code className="lein-code">remote-management</code>:
+            The Ark reads from the management API of CLIProxyAPI, and changes nothing unless you
+            allow that. The API is off until there is a key for it. In the settings of the proxy,
+            under <code className="lein-code">remote-management</code>:
           </p>
           <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
             <li>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import type { CLIProxyKey, CLIProxyModel, CLIProxyUsage } from '~/lib/cliproxy'
+import type { CLIProxyKey, CLIProxyModelUsage, CLIProxyUsage } from '~/lib/cliproxy'
 import { formatAmount, formatPercent } from '~/lib/units'
 
 /** Who asked for what. Older versions of the proxy say more about that than newer ones. */
@@ -16,7 +16,7 @@ export function Usage({
 
   return (
     <>
-      <Breakdown title="Models" empty={models.length === 0}>
+      <Breakdown title="Usage by model" empty={models.length === 0}>
         {models.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {usage.tokens_total === null
@@ -27,7 +27,7 @@ export function Usage({
           <Models models={models} focused={focused} />
         )}
       </Breakdown>
-      <Breakdown title="API keys" empty={api_keys.length === 0}>
+      <Breakdown title="Usage by API key" empty={api_keys.length === 0}>
         {api_keys.length === 0 ? (
           <p className="text-sm text-muted-foreground">No requests were counted by key.</p>
         ) : (
@@ -78,7 +78,7 @@ const Amounts = ({ values }: { values: [name: string, value: string][] }) => (
   </>
 )
 
-function Models({ models, focused }: { models: CLIProxyModel[]; focused: string | null }) {
+function Models({ models, focused }: { models: CLIProxyModelUsage[]; focused: string | null }) {
   return (
     <table className="lein-table">
       <thead>
