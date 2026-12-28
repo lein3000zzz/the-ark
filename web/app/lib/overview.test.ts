@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { BookmarkBody, ConnectorBody, ProbeBody } from '~/api/client'
+import type { BookmarkBody, ConnectorBody, ProbeBody, WidgetBody } from '~/api/client'
 
 import { applyEvent, groupBookmarks, staleParts, type OverviewData } from './overview'
 
@@ -41,6 +41,12 @@ const measured = (second: number, online: number) =>
     },
   }) as const
 
+const probeEvent = (second: number, uptime_24h_pct?: number) =>
+  ({
+    name: 'bookmark.probe',
+    data: { bookmark_id: 'a', probe: probe(second), uptime_24h_pct },
+  }) as const
+
 describe('applyEvent', () => {
   it('shows a probe on its bookmark alone', () => {
     const next = probed('a', probe(1, null))
@@ -56,6 +62,14 @@ describe('applyEvent', () => {
     expect(probed('b', probe(10)).bookmarks![1]).toBe(data.bookmarks![1])
     expect(probed('b', probe(9)).bookmarks![1]).toBe(data.bookmarks![1])
     expect(probed('b', probe(11)).bookmarks![1]!.last).toEqual(probe(11))
+  })
+
+  it('takes the uptime along, and keeps it when that is not known', () => {
+    const next = applyEvent(data, probeEvent(1, 99.9))
+
+    expect(next.bookmarks![0]!.uptime_24h_pct).toBe(99.9)
+    expect(applyEvent(next, probeEvent(2)).bookmarks![0]!.uptime_24h_pct).toBe(99.9)
+    expect(applyEvent(next, probeEvent(2, 0)).bookmarks![0]!.uptime_24h_pct).toBe(0)
   })
 
   it('keeps only the last probes', () => {
@@ -94,6 +108,21 @@ describe('applyEvent', () => {
     expect(next.summaries!.c!.payload).toEqual({ summary: { nodes_online: 2 } })
   })
 
+  it('keeps the lists of a connector that a widget shows', () => {
+    const shown: OverviewData = {
+      ...data,
+      connectors: [{ id: 'c', kind: 'proxmox' } as ConnectorBody],
+      widgets: [
+        { kind: 'proxmox_overview', config: { show_guests: true } } as unknown as WidgetBody,
+      ],
+    }
+
+    expect(applyEvent(shown, measured(2, 2)).summaries!.c!.payload).toEqual({
+      summary: { nodes_online: 2 },
+      guests: [{ vmid: 100 }],
+    })
+  })
+
   it('does nothing for parts that could not be loaded', () => {
     const next = applyEvent(
       { ...data, bookmarks: null },
@@ -114,6 +143,10 @@ describe('staleParts', () => {
     ])
     expect(staleParts({ name: 'widget.changed', data: { action: 'reordered' } })).toEqual([
       'widgets',
+    ])
+    expect(staleParts({ name: 'widget.changed', data: { action: 'updated', id: 'a' } })).toEqual([
+      'widgets',
+      'summaries',
     ])
     expect(
       staleParts({ name: 'bookmark.probe', data: { bookmark_id: 'a', probe: probe(1) } }),

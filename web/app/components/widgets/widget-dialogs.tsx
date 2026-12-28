@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from 'react'
 
-import { createBrowserClient, type WidgetBody } from '~/api/client'
+import { createBrowserClient, type ConnectorBody, type WidgetBody } from '~/api/client'
 import { DeleteButton, Dialog } from '~/components/dialog'
 import { Field, MessageNotice, SubmitButton, textOf, type Message } from '~/components/form'
 import { SelectField } from '~/components/form-select'
 import { useApi } from '~/lib/use-api'
+import { configOf, displayOf, pinOf, withPin, type Display } from '~/lib/widget-config'
 import { groupOf, WIDGET_KINDS, WIDGETS, type WidgetKind } from '~/lib/widgets'
+
+import { DisplaySettings } from './display-settings'
 
 const ALL_GROUPS = ''
 
@@ -76,12 +79,22 @@ interface EditWidgetProps extends AddWidgetProps {
   widget: WidgetBody
   /** The groups of bookmarks there are. */
   groups: string[]
+  /** The connectors there are, of every kind, or null if they were not loaded. */
+  connectors: ConnectorBody[] | null
 }
 
-export function EditWidgetDialog({ widget, groups, onClose, onSaved }: EditWidgetProps) {
+export function EditWidgetDialog({
+  widget,
+  groups,
+  connectors,
+  onClose,
+  onSaved,
+}: EditWidgetProps) {
   const { busy, run } = useApi()
   const [asked, setAsked] = useState(false)
   const [message, setMessage] = useState<Message | null>(null)
+  const [display, setDisplay] = useState<Display>(() => displayOf(widget.kind, widget.config))
+  const [pin, setPin] = useState(() => pinOf(widget.config) ?? '')
   const params = { path: { id: widget.id } }
   const group = groupOf(widget)
   // A group stays to be chosen when its last bookmark is gone.
@@ -103,7 +116,8 @@ export function EditWidgetDialog({ widget, groups, onClose, onSaved }: EditWidge
     setMessage(null)
 
     const form = new FormData(event.currentTarget)
-    const { group: _, ...config } = widget.config
+    const { group: _, ...others } = widget.config
+    const config = configOf(widget.kind, withPin(others, pin), display)
     const chosen = textOf(form, 'group')
 
     void finish(
@@ -142,6 +156,14 @@ export function EditWidgetDialog({ widget, groups, onClose, onSaved }: EditWidge
             ]}
           />
         )}
+        <DisplaySettings
+          kind={widget.kind}
+          connectors={connectors}
+          display={display}
+          onDisplay={setDisplay}
+          pin={pin}
+          onPin={setPin}
+        />
         <MessageNotice message={message} />
         <div className="flex flex-wrap items-center gap-2">
           <SubmitButton busy={busy && !asked}>Save</SubmitButton>

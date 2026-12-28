@@ -24,6 +24,7 @@ const sessionCheckInterval = time.Minute
 type LiveProbe struct {
 	BookmarkID uuid.UUID `json:"bookmark_id" format:"uuid"`
 	Probe      ProbeBody `json:"probe"`
+	UptimePct  *float64  `json:"uptime_24h_pct,omitempty" doc:"How much of the last 24 hours the service was up"`
 }
 
 // LiveSnapshot is the data of a connector.snapshot event.
@@ -166,7 +167,7 @@ func liveEvent(event domain.Event) (Event, error) {
 
 	switch {
 	case event.Snapshot != nil && event.Snapshot.SourceKind == domain.SourceBookmark:
-		data = LiveProbe{BookmarkID: event.Snapshot.SourceID, Probe: probeBody(*event.Snapshot)}
+		data = LiveProbe{BookmarkID: event.Snapshot.SourceID, Probe: probeBody(*event.Snapshot), UptimePct: event.UptimePct}
 	case event.Snapshot != nil:
 		data = LiveSnapshot{
 			ConnectorID: event.Snapshot.SourceID, Snapshot: *snapshotBody(*event.Snapshot), Reason: event.Reason,

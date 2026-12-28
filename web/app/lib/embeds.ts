@@ -13,6 +13,7 @@ import type { ConnectorKind } from './connector-page'
 import type { EmbedOptions } from './embed'
 import { queriesOf } from './grafana'
 import type { LiveEvent } from './live'
+import { pinOf } from './widget-config'
 import { groupOf } from './widgets'
 
 export type EmbedKind = EmbedBody['kind']
@@ -298,8 +299,10 @@ export function sharePath(widget: WidgetBody, connectors: ConnectorBody[] | null
   }
 
   const params = new URLSearchParams({ [NEW_PARAM]: kind })
-  // The widget shows every connector of a kind, and an embed one of them.
-  const source = connectors?.find((connector) => connector.kind === EMBEDS[kind].source)?.id
+  // The widget may show every connector of a kind, and an embed shows one of them.
+  const own = connectors?.filter((connector) => connector.kind === EMBEDS[kind].source)
+  const pin = pinOf(widget.config)
+  const source = (own?.find(({ id }) => id === pin) ?? own?.[0])?.id
   const group = kind === 'bookmarks' ? groupOf(widget) : undefined
 
   if (source) {

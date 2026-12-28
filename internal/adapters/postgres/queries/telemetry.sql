@@ -66,6 +66,14 @@ SELECT * FROM telemetry_rollups_hourly
 WHERE source_kind = @source_kind AND source_id = @source_id AND bucket >= @since::timestamptz
 ORDER BY bucket, metric_key;
 
+-- name: RollupMeans :many
+-- An hour counts for as much as was measured in it.
+SELECT source_id, (sum(avg_val * sample_count) / sum(sample_count))::double precision AS mean
+FROM telemetry_rollups_hourly
+WHERE source_kind = @source_kind AND source_id = ANY(@source_ids::uuid[])
+  AND metric_key = @metric_key AND bucket >= @since::timestamptz
+GROUP BY source_id;
+
 -- name: DeleteSnapshotsOf :exec
 DELETE FROM telemetry_snapshots
 WHERE source_kind = $1 AND source_id = $2;

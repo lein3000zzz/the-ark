@@ -1,45 +1,21 @@
 import { ArrowUpCircle, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 
-import { attempt } from '~/api/attempt'
-import { createBrowserClient, type UpdateReport } from '~/api/client'
 import { bannerVersion, readDismissed, UPDATES_PATH, writeDismissed } from '~/lib/updates'
-import { useEvents } from '~/lib/use-events'
+import { useUpdateReport } from '~/lib/use-update-report'
 
 const storage = () => window.localStorage
 
-/**
- * Says on every page that there is a new version, until that is dismissed. It is loaded once the
- * page is there, as nobody should wait for it.
- */
+/** Says on every page that there is a new version, until that is dismissed. */
 export function UpdateBanner() {
   const { pathname, search } = useLocation()
-  const [report, setReport] = useState<UpdateReport | null>(null)
+  const report = useUpdateReport()
   const [dismissed, setDismissed] = useState<string | null>(null)
-
-  const load = useCallback(async () => {
-    const outcome = await attempt(createBrowserClient().GET('/api/v1/updates/status'))
-
-    if (outcome.ok) {
-      setDismissed(readDismissed(storage))
-      setReport(outcome.data)
-    }
-  }, [])
-
-  useEffect(() => {
-    const timer = setTimeout(load)
-
-    return () => clearTimeout(timer)
-  }, [load])
-
-  useEvents(({ name }) => {
-    if (name === 'update.changed' || name === 'resync') {
-      void load()
-    }
-  })
-
-  const version = bannerVersion(report, dismissed)
+  // There is a report only in the browser, and it is there that the storage can be read.
+  // It may have been dismissed in another tab since. Here it stays so without a storage, too.
+  const version =
+    bannerVersion(report, dismissed) && bannerVersion(report, report && readDismissed(storage))
 
   // The page that it leads to says the same.
   if (!version || pathname + search === UPDATES_PATH) {

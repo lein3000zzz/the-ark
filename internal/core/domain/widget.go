@@ -40,6 +40,10 @@ func WidgetKinds() []WidgetKind {
 	}
 }
 
+// WidgetConnectorKey is where a widget's config has the ID of the only connector it is about.
+// Without one it is about all of its kind.
+const WidgetConnectorKey = "connector_id"
+
 // Widget is one box of the overview.
 type Widget struct {
 	ID    uuid.UUID

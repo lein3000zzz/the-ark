@@ -338,6 +338,28 @@ func testRollups(t *testing.T, store ports.Store) {
 	require.NoError(t, err)
 	assert.Len(t, rollups, 2)
 
+	other, silent := uuid.New(), uuid.New()
+	require.NoError(t, store.AddToRollups(ctx, domain.SourceConnector, other, []domain.MetricSample{
+		{Key: "cpu", Value: 4, RecordedAt: hour},
+	}))
+
+	ids := []uuid.UUID{source, other, silent}
+
+	means, err := store.RollupMeans(ctx, domain.SourceConnector, ids, "cpu", hour.Add(-time.Hour))
+	require.NoError(t, err)
+	require.Len(t, means, 2, "nothing is not the same as zero")
+	assert.InDelta(t, 19.8, means[source], 1e-9, "every value counts for the same, not every hour")
+	assert.InDelta(t, 4, means[other], 0)
+
+	means, err = store.RollupMeans(ctx, domain.SourceConnector, ids[:1], "cpu", hour)
+	require.NoError(t, err)
+	assert.Len(t, means, 1)
+	assert.InDelta(t, 23, means[source], 1e-9)
+
+	means, err = store.RollupMeans(ctx, domain.SourceBookmark, ids, "cpu", hour)
+	require.NoError(t, err)
+	assert.Empty(t, means, "another kind of source")
+
 	require.NoError(t, store.DeleteTelemetry(ctx, domain.SourceConnector, source))
 
 	rollups, err = store.RollupsSince(ctx, domain.SourceConnector, source, hour.Add(-time.Hour))

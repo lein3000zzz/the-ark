@@ -194,10 +194,20 @@ func toBookmarks(entries []bookmarkEntry) ([]domain.Bookmark, error) {
 	return bookmarks, nil
 }
 
-func toWidgets(entries []widgetEntry) ([]domain.Widget, error) {
+// toWidgets puts the ID that a connector has here in place of the one it has in the file.
+func toWidgets(entries []widgetEntry, connectors map[uuid.UUID]uuid.UUID) ([]domain.Widget, error) {
 	widgets := make([]domain.Widget, len(entries))
 
 	for i, entry := range entries {
+		// What else is in a config is up to the widget, so an odd one is not refused here.
+		if raw, ok := entry.Config[domain.WidgetConnectorKey].(string); ok {
+			if id, err := uuid.Parse(raw); err == nil {
+				if here, ok := connectors[id]; ok {
+					entry.Config[domain.WidgetConnectorKey] = here.String()
+				}
+			}
+		}
+
 		config, err := toJSON(entry.Config)
 		if err != nil {
 			return nil, domain.InvalidIn(fmt.Sprintf("widget %q", entry.Title), err)

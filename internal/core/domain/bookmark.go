@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"net"
 	"net/url"
 	"strconv"
@@ -22,6 +23,18 @@ const (
 	// DefaultGroup is where a bookmark goes that names no group.
 	DefaultGroup = "Services"
 )
+
+// UptimeWindow is how far back the uptime of a bookmark's service goes.
+const UptimeWindow = 24 * time.Hour
+
+// UptimePct turns the part of the time that a service was up into a percentage with one digit
+// after the point. It is not rounded up to 100, which would hide an outage.
+func UptimePct(share float64) float64 {
+	// What is a little under a whole step is only how fractions are stored.
+	const rounding = 1e-6
+
+	return math.Floor(min(max(share, 0), 1)*1000+rounding) / 10
+}
 
 const (
 	schemeHTTP  = "http"

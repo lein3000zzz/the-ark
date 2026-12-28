@@ -15,6 +15,8 @@ import {
 } from '~/lib/proxmox'
 import { formatBytes, formatDuration, formatPercent, share } from '~/lib/units'
 
+import { GuestMemory } from './guest-memory'
+
 const STATES: { id: GuestState; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'running', label: 'Running' },
@@ -238,9 +240,7 @@ function Cells({ guest }: { guest: ProxmoxGuest }) {
               max={100}
               value={Math.min(share(guest.mem_used, guest.mem_total), 100)}
             />
-            <span className="text-xs whitespace-nowrap text-muted-foreground">
-              {formatBytes(guest.mem_used)} of {formatBytes(guest.mem_total)}
-            </span>
+            <GuestMemory guest={guest} />
           </span>
         ) : (
           <span className="text-xs text-muted-foreground">{formatBytes(guest.mem_total)}</span>

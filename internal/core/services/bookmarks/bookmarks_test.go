@@ -2,10 +2,18 @@ package bookmarks_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,6 +228,161 @@ func TestProbeVerifiesCertificatesUnlessTold(t *testing.T) {
 
 	bookmark.Probe.TLSSkipVerify = true
 	assert.Equal(t, http.StatusNotFound, bookmarks.NewProber().Probe(t.Context(), bookmark).HTTPStatus)
+}
+
+// secureServer has a certificate of its own, which ends at a time.
+func secureServer(t *testing.T, ends time.Time, handler http.Handler) *httptest.Server {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), NotBefore: ends.Add(-48 * time.Hour), NotAfter: ends,
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+	}
+	raw, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+	require.NoError(t, err)
+
+	server := httptest.NewUnstartedServer(handler)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{raw}, PrivateKey: key}}}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	return server
+}
+
+func TestProbeNotesWhenTheCertificateEnds(t *testing.T) {
+	t.Parallel()
+
+	soon := time.Now().Add(9 * 24 * time.Hour).UTC().Truncate(time.Second)
+	past := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+
+	elsewhere := secureServer(t, soon.Add(time.Hour), http.NotFoundHandler())
+	service := secureServer(t, soon, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/moved":
+			http.Redirect(w, r, elsewhere.URL, http.StatusFound)
+		case "/broken":
+			panic(http.ErrAbortHandler)
+		}
+	}))
+	expired := secureServer(t, past, http.NotFoundHandler())
+	plain := httptest.NewServer(http.RedirectHandler(service.URL, http.StatusFound))
+	t.Cleanup(plain.Close)
+
+	for name, test := range map[string]struct {
+		address string
+		lenient bool
+		status  domain.Status
+		code    int
+		ends    *time.Time
+	}{
+		"accepted":                       {service.URL, true, domain.StatusOK, 200, &soon},
+		"refused, as nobody signed it":   {service.URL, false, domain.StatusError, 0, &soon},
+		"refused, as it has expired":     {expired.URL, false, domain.StatusError, 0, &past},
+		"expired, and accepted anyway":   {expired.URL, true, domain.StatusDegraded, 404, &past},
+		"its own, not of where it leads": {service.URL + "/moved", true, domain.StatusDegraded, 404, &soon},
+		"no answer after the handshake":  {service.URL + "/broken", true, domain.StatusError, 0, &soon},
+		"only where it leads":            {plain.URL, true, domain.StatusOK, 200, &soon},
+		"not encrypted":                  {"http://" + service.Listener.Addr().String(), true, domain.StatusDegraded, 400, nil},
+		"nobody there":                   {"https://127.0.0.1:1", true, domain.StatusError, 0, nil},
+	} {
+		bookmark := probed(test.address)
+		bookmark.Probe.TLSSkipVerify = test.lenient
+
+		result := bookmarks.NewProber().Probe(t.Context(), bookmark)
+		assert.Equal(t, test.status, result.Status, name)
+		assert.Equal(t, test.code, result.HTTPStatus, name)
+		assert.Equal(t, test.ends, result.TLSExpiresAt, name)
+	}
+}
+
+func TestWhatIsStoredOfAProbe(t *testing.T) {
+	t.Parallel()
+
+	ends := time.Now().Add(9 * 24 * time.Hour).UTC().Truncate(time.Second)
+	server := secureServer(t, ends, http.NotFoundHandler())
+
+	f := newFixture()
+	bookmark := probed(server.URL)
+	bookmark.Probe.TLSSkipVerify = true
+	entry := f.create(t, bookmark)
+
+	snapshot, err := f.ProbeNow(t.Context(), entry.ID)
+	require.NoError(t, err)
+
+	var stored map[string]any
+	require.NoError(t, json.Unmarshal(snapshot.Payload, &stored))
+	assert.Equal(t, map[string]any{
+		"status_code": 404.0, "tls_expires_at": ends.Format(time.RFC3339), "reason": "answered 404 Not Found",
+	}, stored)
+	assert.Equal(t, &ends, bookmarks.ResultOf(snapshot).TLSExpiresAt)
+
+	// As it was stored before there was more to it.
+	old := bookmarks.ResultOf(domain.Snapshot{Status: domain.StatusOK, Payload: json.RawMessage(`{"http_status":204}`)})
+	assert.Equal(t, bookmarks.Result{Status: domain.StatusOK, HTTPStatus: 204}, old)
+}
+
+func TestUptime(t *testing.T) {
+	t.Parallel()
+
+	var down atomic.Bool
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if down.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	clock := time.Date(2026, 1, 2, 12, 30, 0, 0, time.UTC)
+	store, hub := memstore.New(), events.New()
+	f := &fixture{store: store, hub: hub, Service: bookmarks.New(bookmarks.Options{
+		Store: store, Events: hub, Now: func() time.Time { return clock },
+	})}
+	entry := f.create(t, probed(server.URL))
+	f.create(t, link("Unwatched"))
+
+	queue := f.hub.Subscribe(t.Context())
+	look := func(at time.Time, isDown bool) *float64 {
+		clock = at
+		down.Store(isDown)
+
+		_, err := f.ProbeNow(t.Context(), entry.ID)
+		require.NoError(t, err)
+
+		return (<-queue).UptimePct
+	}
+	uptime := func() *float64 {
+		entries, err := f.List(t.Context())
+		require.NoError(t, err)
+		assert.Nil(t, entries[1].UptimePct, "nobody looks after it")
+
+		return entries[0].UptimePct
+	}
+
+	assert.Nil(t, uptime())
+
+	start := clock
+	assert.InDelta(t, 0, *look(start, true), 0)
+	assert.InDelta(t, 50, *look(start.Add(time.Hour), false), 0)
+	assert.InDelta(t, 66.6, *look(start.Add(2*time.Hour), false), 0, "not rounded up")
+	assert.InDelta(t, 66.6, *uptime(), 0)
+
+	clock = start.Add(24 * time.Hour)
+	assert.InDelta(t, 100, *uptime(), 0, "what is over a day ago does not count")
+
+	clock = start.Add(72 * time.Hour)
+	assert.Nil(t, uptime(), "nor is it known when nobody has looked for a day")
+}
+
+func TestUptimePct(t *testing.T) {
+	t.Parallel()
+
+	for share, want := range map[float64]float64{0: 0, 1: 100, 0.9999: 99.9, 0.573: 57.3, 0.29: 29, 1.5: 100, -1: 0} {
+		assert.InDelta(t, want, domain.UptimePct(share), 1e-9, share)
+	}
 }
 
 // A page that goes on for ever, such as a camera's picture, still counts as an answer.

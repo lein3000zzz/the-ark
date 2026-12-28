@@ -78,6 +78,9 @@ func TestBookmarksOverTheAPI(t *testing.T) {
 	listed := b.must(t, http.StatusOK, http.MethodGet, "/bookmarks", nil)["bookmarks"].([]any)[0].(object)
 	assert.Equal(t, probe, listed["last"])
 	assert.Len(t, listed["recent"], 1)
+	assert.InDelta(t, 100, listed["uptime_24h_pct"], 0, "it answered")
+	assert.NotContains(t, created, "uptime_24h_pct", "nobody knows yet")
+	assert.NotContains(t, probe, "tls_expires_at", "it is not encrypted")
 
 	for _, period := range []string{"1h", "24h", "7d", "30d"} {
 		history := b.must(t, http.StatusOK, http.MethodGet, path+"/history?range="+period, nil)
@@ -310,7 +313,7 @@ func TestLiveEvents(t *testing.T) {
 	probe := b.must(t, http.StatusOK, http.MethodPost, "/bookmarks/"+created["id"].(string)+"/probe", nil)
 	name, data = stream.next(t)
 	assert.Equal(t, "bookmark.probe", name)
-	assert.Equal(t, object{"bookmark_id": created["id"], "probe": probe}, data)
+	assert.Equal(t, object{"bookmark_id": created["id"], "probe": probe, "uptime_24h_pct": 0.0}, data)
 
 	connector := b.must(t, http.StatusCreated, http.MethodPost, "/connectors", object{
 		"kind": "proxmox", "name": "Home", "config": object{"url": "https://pve.example.com"},

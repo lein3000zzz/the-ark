@@ -160,7 +160,7 @@ const (
 				"disk_used":1,"disk_total":4,"pve_version":"canary","kernel":"canary"},
 			{"name":"pve2","status":"offline","cpu_cores":8},
 			{"name":"10.0.0.5","status":"online"},{"name":"https://pve.lan:8006","status":"online"}],
-		"guests":[{"vmid":100,"name":"canary-vm","node":"pve1","tags":["canary"]}],
+		"guests":[{"vmid":100,"name":"canary-vm","node":"pve1","tags":["canary"],"mem_used":7654321,"mem_host":7654321}],
 		"storage":[{"storage":"canary-nas"}],"url":"https://canary.lan:8006"}`
 	tailscalePayload = `{
 		"summary":{"devices_total":14,"devices_online":12,"exit_nodes_online":2,"keys_expired":0,"keys_expiring_soon":1},
@@ -191,10 +191,17 @@ const (
 	grafanaConfig = `{"base_url":"https://canary.lan","queries":[{"id":"cpu","expr":"sum(canary)"},{"id":"bad","expr":"canary"}]}`
 )
 
+// bookmarkPayload is all that a probe can have in it, and more.
+const bookmarkPayload = `{"status_code":200,"http_status":200,"tls_expires_at":"2031-02-03T04:05:06Z",
+	"reason":"canary at 10.0.0.7:32400","tls_issuer":"canary","address":"10.0.0.7"}`
+
+// certificate is what is known of a service's certificate, and of its answer.
+var certificate = []string{"tls", "2031", "status_code", "http_status", "uptime"}
+
 // private is what no embed may ever give away, however it is set up.
 var private = []string{
 	"canary", "Private name", "10.0.0.", "100.64.", "fd7a", "ts.net", "@", "sk-", "sum(", ":8006", ".lan:8006",
-	"dial tcp", "refused", "basement", "32400",
+	"dial tcp", "refused", "basement", "32400", "mem_host", "7654321",
 }
 
 func assertPrivate(t *testing.T, shown string, more ...string) {
@@ -268,17 +275,17 @@ func TestDefaultsGiveNothingAway(t *testing.T) {
 
 	film, other := f.bookmark(t, "Films", "Media"), f.bookmark(t, "nas at 10.0.0.9", "Files")
 	f.record(t, domain.SourceBookmark, film.ID, domain.StatusError, `{"reason":"dial tcp 10.0.0.7:32400: refused"}`, nil)
-	f.record(t, domain.SourceBookmark, film.ID, domain.StatusOK, `{"http_status":200}`, nil)
+	f.record(t, domain.SourceBookmark, film.ID, domain.StatusOK, bookmarkPayload, nil)
 	f.record(t, domain.SourceBookmark, other.ID, domain.StatusError, `{"reason":"dial tcp 10.0.0.7:32400: refused"}`, nil)
 
 	view, shown = f.show(t, f.add(t, domain.Embed{Kind: domain.EmbedBookmarks}))
-	assertPrivate(t, shown, names...)
+	assertPrivate(t, shown, append(names, certificate...)...)
 	assert.Contains(t, shown, "1/2 up")
 	assert.Equal(t, "degraded", view.Status)
 	assert.Equal(t, "nas at •••", view.Bookmarks.Items[1].Title)
 
 	view, shown = f.show(t, f.add(t, domain.Embed{Kind: domain.EmbedBookmarkStatus, SourceID: film.ID}))
-	assertPrivate(t, shown, names...)
+	assertPrivate(t, shown, append(names, certificate...)...)
 	assert.Contains(t, shown, "up · 23 ms")
 	assert.InDelta(t, 50, *view.Bookmarks.Items[0].AvailabilityPct, 0)
 	assert.Len(t, view.Bookmarks.Items[0].Times, 2)
@@ -321,13 +328,19 @@ func TestWhatAnEmbedMayShow(t *testing.T) {
 	film := f.bookmark(t, "Films", "Media")
 	f.bookmark(t, "Files", "Other")
 
-	view, shown = f.show(t, f.add(t, domain.Embed{
+	linked := f.add(t, domain.Embed{
 		Kind: domain.EmbedBookmarks, Config: domain.EmbedConfig{ShowLinks: true, GroupName: "Media"},
-	}))
+	})
+	view, shown = f.show(t, linked)
 	assertPrivate(t, shown)
 	require.Len(t, view.Bookmarks.Items, 1)
 	assert.Equal(t, film.URL, view.Bookmarks.Items[0].URL)
 	assert.Equal(t, "unknown", view.Status)
+
+	f.record(t, domain.SourceBookmark, film.ID, domain.StatusOK, bookmarkPayload, nil)
+	view, shown = f.show(t, linked)
+	assertPrivate(t, shown, certificate...)
+	assert.Equal(t, "ok", view.Status)
 
 	// Something that got into the database in another way.
 	film.URL = "javascript:alert(1)"

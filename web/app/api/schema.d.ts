@@ -1044,6 +1044,11 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: double
+             * @description How much of the last 24 hours the service was up. Missing when it was not looked at
+             */
+            uptime_24h_pct?: number;
             url: string;
         };
         BookmarkList: {
@@ -1535,6 +1540,11 @@ export interface components {
             /** Format: uuid */
             bookmark_id: string;
             probe: components["schemas"]["ProbeBody"];
+            /**
+             * Format: double
+             * @description How much of the last 24 hours the service was up
+             */
+            uptime_24h_pct?: number;
         };
         LiveResync: Record<string, never>;
         LiveSnapshot: {
@@ -1671,6 +1681,11 @@ export interface components {
             reason?: string;
             /** @enum {string} */
             status: "ok" | "degraded" | "error";
+            /**
+             * Format: date-time
+             * @description When the certificate of the service ends, if it showed one
+             */
+            tls_expires_at?: string;
         };
         ProbePoint: {
             /** Format: date-time */

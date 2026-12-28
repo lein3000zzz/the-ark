@@ -53,11 +53,12 @@ func (r BookmarkRequest) bookmark(id uuid.UUID) domain.Bookmark {
 
 // ProbeBody is how one probe went.
 type ProbeBody struct {
-	Status     string    `json:"status" enum:"ok,degraded,error"`
-	LatencyMS  *int      `json:"latency_ms" doc:"Null when there was no answer"`
-	HTTPStatus int       `json:"http_status,omitempty"`
-	Reason     string    `json:"reason,omitempty" doc:"Why the status is not ok"`
-	CheckedAt  time.Time `json:"checked_at"`
+	Status       string     `json:"status" enum:"ok,degraded,error"`
+	LatencyMS    *int       `json:"latency_ms" doc:"Null when there was no answer"`
+	HTTPStatus   int        `json:"http_status,omitempty"`
+	TLSExpiresAt *time.Time `json:"tls_expires_at,omitempty" doc:"When the certificate of the service ends, if it showed one"`
+	Reason       string     `json:"reason,omitempty" doc:"Why the status is not ok"`
+	CheckedAt    time.Time  `json:"checked_at"`
 }
 
 // ProbePoint is a probe in short, for a small chart.
@@ -77,6 +78,7 @@ type BookmarkBody struct {
 	Probe       ProbeSettings `json:"probe"`
 	Last        *ProbeBody    `json:"last,omitempty" doc:"The latest probe, once there is one"`
 	Recent      []ProbePoint  `json:"recent" nullable:"false" doc:"The last few probes, the oldest first"`
+	UptimePct   *float64      `json:"uptime_24h_pct,omitempty" minimum:"0" maximum:"100" doc:"How much of the last 24 hours the service was up. Missing when it was not looked at"`
 	CreatedAt   time.Time     `json:"created_at"`
 	UpdatedAt   time.Time     `json:"updated_at"`
 }
@@ -200,11 +202,12 @@ func probeBody(snapshot domain.Snapshot) ProbeBody {
 	result := bookmarks.ResultOf(snapshot)
 
 	return ProbeBody{
-		Status:     string(result.Status),
-		LatencyMS:  result.LatencyMS,
-		HTTPStatus: result.HTTPStatus,
-		Reason:     result.Reason,
-		CheckedAt:  snapshot.RecordedAt,
+		Status:       string(result.Status),
+		LatencyMS:    result.LatencyMS,
+		HTTPStatus:   result.HTTPStatus,
+		TLSExpiresAt: result.TLSExpiresAt,
+		Reason:       result.Reason,
+		CheckedAt:    snapshot.RecordedAt,
 	}
 }
 
@@ -223,6 +226,7 @@ func bookmarkBody(entry bookmarks.Entry) BookmarkBody {
 			TLSSkipVerify: entry.Probe.TLSSkipVerify,
 		},
 		Recent:    make([]ProbePoint, len(entry.Recent)),
+		UptimePct: entry.UptimePct,
 		CreatedAt: entry.CreatedAt,
 		UpdatedAt: entry.UpdatedAt,
 	}
