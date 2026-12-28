@@ -33,7 +33,7 @@ func CoreWidgetSpecs() []WidgetSpec {
 	return []WidgetSpec{
 		{
 			Kind: WidgetSystemHealth, Title: "System health", Description: "The state of The Ark itself: its database, version and live updates.",
-			DefaultColSpan: 1, DefaultW: 3, DefaultH: 2,
+			DefaultColSpan: 1, DefaultW: 3, DefaultH: 3,
 		},
 		{
 			Kind: WidgetBookmarks, Title: "Bookmarks", Description: "Links to your services, and whether each is up.",
@@ -41,7 +41,7 @@ func CoreWidgetSpecs() []WidgetSpec {
 		},
 		{
 			Kind: WidgetConnectorSummary, Title: "Connectors", Description: "The systems The Ark reads from, and whether each answers.",
-			DefaultColSpan: 1, DefaultW: 3, DefaultH: 2,
+			DefaultColSpan: 1, DefaultW: 3, DefaultH: 3,
 		},
 	}
 }
@@ -62,7 +62,12 @@ type Widget struct {
 	Title string
 	// Config is what the widget shows, as a JSON object. What is in it is up to the widget.
 	Config json.RawMessage
-	// ColSpan is how many of the overview's four columns it takes.
+	// BoardID is the board that the widget is on.
+	BoardID string
+	// GridX, GridY, GridW and GridH are the cells it takes on the grid.
+	GridX, GridY, GridW, GridH int
+	// ColSpan and Position are what older versions know of the layout: how many of four columns it
+	// takes, and its place in the order. They follow from the cells.
 	ColSpan   int
 	Position  int
 	CreatedAt time.Time
@@ -72,7 +77,11 @@ type Widget struct {
 // WidgetPlace is where a widget goes when the overview is rearranged.
 type WidgetPlace struct {
 	ID uuid.UUID
-	// ColSpan is its new width, or nil to keep the one it has.
+	// Grid is its new place on the grid. If no widget has one, the order of the places counts.
+	Grid GridWish
+	// Position is its place in the order, or nil for the one it has in the list.
+	Position *int
+	// ColSpan is its new width in columns, or nil to keep the one it has. The grid goes first.
 	ColSpan *int
 }
 
@@ -87,6 +96,14 @@ func (w Widget) Normalize() (Widget, error) {
 
 	if w.Title, err = NormalizeName(w.Title); err != nil {
 		return Widget{}, Invalid("the title must have 1 to %d characters, on one line", MaxNameLength)
+	}
+
+	if w.BoardID == "" {
+		w.BoardID = DefaultBoard
+	}
+
+	if w.BoardID != DefaultBoard {
+		return Widget{}, Invalid("there is no board %q", w.BoardID)
 	}
 
 	if w.ColSpan == 0 {

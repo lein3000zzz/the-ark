@@ -41,10 +41,5 @@ export function useArrangement<T>(
     setDraft(null)
   }
 
-  return {
-    shown: draft ?? saved,
-    /** Shows an arrangement without storing it, or what is saved. */
-    preview: setDraft,
-    save,
-  }
+  return { shown: draft ?? saved, save }
 }

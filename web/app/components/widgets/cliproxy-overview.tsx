@@ -102,7 +102,7 @@ function LowestQuotas({ quotas: all }: { quotas: CLIProxySummary['lowest_quotas'
 
   return (
     quotas.length > 0 && (
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
         {quotas.map((quota) => (
           <Meter
             key={quota.key}

@@ -26,12 +26,13 @@ export function AddWidgetDialog({ onClose, onSaved }: AddWidgetProps) {
 
   const choices = widgetChoices(usePluginList())
 
-  async function add({ kind, title, span }: WidgetChoice) {
+  async function add({ kind, title }: WidgetChoice) {
     setAdding(kind)
     setMessage(null)
 
+    // How large it is, and where there is room for it, is up to the API.
     const outcome = await run(() =>
-      createBrowserClient().POST('/api/v1/widgets', { body: { kind, title, col_span: span } }),
+      createBrowserClient().POST('/api/v1/widgets', { body: { kind, title } }),
     )
 
     if (outcome?.ok) {
@@ -134,7 +135,6 @@ export function EditWidgetDialog({
           params,
           body: {
             title: textOf(form, 'title'),
-            col_span: widget.col_span,
             config: chosen === ALL_GROUPS ? config : { ...config, group: chosen },
           },
         }),

@@ -3579,7 +3579,11 @@
       "WidgetBody": {
         "additionalProperties": false,
         "properties": {
+          "board_id": {
+            "type": "string"
+          },
           "col_span": {
+            "description": "Its width in the four columns of older versions",
             "format": "int64",
             "maximum": 4,
             "minimum": 1,
@@ -3593,12 +3597,45 @@
             "format": "date-time",
             "type": "string"
           },
+          "grid_h": {
+            "description": "How many rows it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_w": {
+            "description": "How many columns it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_x": {
+            "description": "The first of the twelve columns it takes, from 0",
+            "format": "int64",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "grid_y": {
+            "description": "The first row it takes, from 0",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
           },
           "kind": {
             "type": "string"
+          },
+          "position": {
+            "description": "Its place in the order, by row and then by column",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "title": {
             "type": "string"
@@ -3613,6 +3650,12 @@
           "kind",
           "title",
           "config",
+          "board_id",
+          "grid_x",
+          "grid_y",
+          "grid_w",
+          "grid_h",
+          "position",
           "col_span",
           "created_at",
           "updated_at"
@@ -3638,7 +3681,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
-            "description": "Those left out follow in the order they had",
+            "description": "Those left out make room for the others, or follow in the order they had",
             "items": {
               "$ref": "#/components/schemas/WidgetPlace"
             },
@@ -3655,6 +3698,7 @@
         "additionalProperties": false,
         "properties": {
           "col_span": {
+            "description": "Its width in the four columns of older versions. The one it has keeps its width on the grid",
             "format": "int64",
             "maximum": 4,
             "minimum": 1,
@@ -3664,6 +3708,34 @@
             "additionalProperties": {},
             "type": "object"
           },
+          "grid_h": {
+            "description": "How many rows it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_w": {
+            "description": "How many columns it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_x": {
+            "description": "The first of the twelve columns it takes, from 0",
+            "format": "int64",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "grid_y": {
+            "description": "The first row it takes, from 0. Every widget moves up as far as it goes",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "title": {
             "maxLength": 100,
             "minLength": 1,
@@ -3671,8 +3743,7 @@
           }
         },
         "required": [
-          "title",
-          "col_span"
+          "title"
         ],
         "type": "object"
       },
@@ -3680,15 +3751,49 @@
         "additionalProperties": false,
         "properties": {
           "col_span": {
-            "description": "Its new width",
+            "description": "Its new width in the four columns of older versions",
             "format": "int64",
             "maximum": 4,
             "minimum": 1,
             "type": "integer"
           },
+          "grid_h": {
+            "description": "How many rows it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_w": {
+            "description": "How many columns it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_x": {
+            "description": "The first of the twelve columns it takes, from 0",
+            "format": "int64",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "grid_y": {
+            "description": "The first row it takes, from 0. Every widget moves up as far as it goes",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "position": {
+            "description": "Its place in the order, for callers that do not know the grid. Without it, that in the list",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -3700,8 +3805,7 @@
         "additionalProperties": false,
         "properties": {
           "col_span": {
-            "default": 1,
-            "description": "How many of the four columns it takes",
+            "description": "Its width in the four columns of older versions. grid_w goes before it",
             "format": "int64",
             "maximum": 4,
             "minimum": 1,
@@ -3711,6 +3815,34 @@
             "additionalProperties": {},
             "description": "What the widget shows. The fields depend on its kind",
             "type": "object"
+          },
+          "grid_h": {
+            "description": "How many rows it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_w": {
+            "description": "How many columns it takes",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "grid_x": {
+            "description": "The first of the twelve columns it takes, from 0",
+            "format": "int64",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "grid_y": {
+            "description": "The first row it takes, from 0. Every widget moves up as far as it goes",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           },
           "kind": {
             "description": "system_health, bookmarks, connector_summary, or one of the widget_specs of a plugin",
@@ -3741,13 +3873,17 @@
             "type": "integer"
           },
           "default_h": {
-            "description": "The height of a new one on a grid of cells",
+            "description": "How many rows of the grid a new one takes",
             "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
             "type": "integer"
           },
           "default_w": {
-            "description": "The width of a new one on a grid of cells",
+            "description": "How many of the twelve columns of the grid a new one takes",
             "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
             "type": "integer"
           },
           "description": {
@@ -8375,7 +8511,7 @@
     },
     "/api/v1/widgets/reorder": {
       "post": {
-        "description": "All of it or nothing.",
+        "description": "All of it or nothing. With a place on the grid for any widget, those named go there and the others make room. Without one, all are laid out row by row in the order of the list.",
         "operationId": "reorder-widgets",
         "requestBody": {
           "content": {

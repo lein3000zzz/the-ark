@@ -46,8 +46,16 @@ function readColors(host: HTMLElement): ChartColors {
   return colors
 }
 
-/** Calls back when the theme, the palette or the accent changes. */
-function watchAppearance(onChange: () => void): () => void {
+/**
+ * Calls back when the theme, the palette or the accent changes. Once for each frame at most, as a
+ * hue that is being chosen changes many times over.
+ */
+function watchAppearance(callBack: () => void): () => void {
+  let frame = 0
+  const onChange = () => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(callBack)
+  }
   const observer = new MutationObserver(onChange)
   const system = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -58,6 +66,7 @@ function watchAppearance(onChange: () => void): () => void {
   system.addEventListener('change', onChange)
 
   return () => {
+    cancelAnimationFrame(frame)
     observer.disconnect()
     system.removeEventListener('change', onChange)
   }

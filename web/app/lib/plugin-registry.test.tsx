@@ -25,6 +25,12 @@ const widget = (kind: string, config = {}): WidgetBody => ({
   kind,
   title: 'Widget',
   config,
+  board_id: 'default',
+  grid_x: 0,
+  grid_y: 0,
+  grid_w: 3,
+  grid_h: 4,
+  position: 0,
   col_span: 1,
   created_at: '',
   updated_at: '',
@@ -98,7 +104,6 @@ describe('a plugin that this app does not know', () => {
     expect(choices.at(-1)).toMatchObject({
       title: 'Acme machines',
       summary: 'How many run.',
-      span: 3,
     })
     expect(choices[0]!.title).toBe('System health')
   })

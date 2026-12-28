@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/google/uuid"
@@ -30,4 +31,32 @@ func Arrange(current, wanted []uuid.UUID) ([]uuid.UUID, error) {
 	}
 
 	return order, nil
+}
+
+// ByPosition returns the list in the order of the positions in it. What has none counts as being
+// where it is.
+func ByPosition[T any](list []T, position func(T) *int) []T {
+	type item struct {
+		value    T
+		position int
+	}
+
+	items := make([]item, len(list))
+
+	for i, value := range list {
+		items[i] = item{value: value, position: i}
+
+		if at := position(value); at != nil {
+			items[i].position = *at
+		}
+	}
+
+	slices.SortStableFunc(items, func(a, b item) int { return cmp.Compare(a.position, b.position) })
+
+	sorted := make([]T, len(items))
+	for i, item := range items {
+		sorted[i] = item.value
+	}
+
+	return sorted
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -37,20 +38,52 @@ func New(store ports.Store, registry *ports.PluginRegistry, events ports.EventPu
 	return &Service{store: store, registry: registry, events: events}
 }
 
-// normalize returns a new widget ready to be stored, or says what is wrong with it.
-func (s *Service) normalize(widget domain.Widget) (domain.Widget, error) {
-	if !widget.Kind.Core() {
-		spec, ok := s.registry.WidgetSpec(widget.Kind)
-		if !ok {
-			return domain.Widget{}, domain.Invalid("there is no widget of the kind %q", widget.Kind)
-		}
-
-		if widget.ColSpan == 0 {
-			widget.ColSpan = spec.DefaultColSpan
+// spec describes a kind of widget, or says that there is none such.
+func (s *Service) spec(kind domain.WidgetKind) (domain.WidgetSpec, error) {
+	for _, spec := range domain.CoreWidgetSpecs() {
+		if spec.Kind == kind {
+			return spec, nil
 		}
 	}
 
-	return widget.Normalize()
+	spec, ok := s.registry.WidgetSpec(kind)
+	if !ok {
+		return domain.WidgetSpec{}, domain.Invalid("there is no widget of the kind %q", kind)
+	}
+
+	return spec, nil
+}
+
+// normalize returns a new widget ready to be stored, with its size, or says what is wrong with it.
+// If the wish names a cell, it is there.
+func (s *Service) normalize(draft domain.WidgetDraft) (domain.Widget, error) {
+	spec, err := s.spec(draft.Kind)
+	if err != nil {
+		return domain.Widget{}, err
+	}
+
+	if (draft.Grid.X == nil) != (draft.Grid.Y == nil) {
+		return domain.Widget{}, domain.Invalid("a place on the grid has both a column and a row")
+	}
+
+	var rect domain.GridRect
+
+	rect.W, rect.H = spec.GridSize()
+	if draft.ColSpan != 0 {
+		rect.W = domain.GridWidthOf(draft.ColSpan)
+	}
+
+	widget, err := draft.Normalize()
+	if err != nil {
+		return domain.Widget{}, err
+	}
+
+	rect = draft.Grid.Over(rect)
+	if err := rect.Validate(); err != nil {
+		return domain.Widget{}, err
+	}
+
+	return widget.At(rect), nil
 }
 
 // List returns the widgets in their order. The first time, it makes some.
@@ -72,7 +105,7 @@ func (s *Service) List(ctx context.Context) ([]domain.Widget, error) {
 		return nil, fmt.Errorf("list widgets: %w", err)
 	}
 
-	return widgets, nil
+	return domain.RestoreGrid(widgets), nil
 }
 
 func isSeeded(ctx context.Context, store ports.SettingStore) (bool, error) {
@@ -107,14 +140,24 @@ func seed(ctx context.Context, tx ports.Store) error {
 		return err
 	}
 
-	for position, widget := range firstWidgets() {
+	first := firstWidgets()
+
+	for i, widget := range first {
 		widget, err := widget.Normalize()
 		if err != nil {
 			return err
 		}
 
-		widget.ID, widget.Position = uuid.New(), position
+		widget.ID = uuid.New()
+		first[i] = widget
+	}
 
+	return createAll(ctx, tx, domain.FlowGrid(first))
+}
+
+// createAll stores the widgets where they are.
+func createAll(ctx context.Context, tx ports.Store, widgets []domain.Widget) error {
+	for _, widget := range widgets {
 		if _, err := tx.CreateWidget(ctx, widget); err != nil {
 			return fmt.Errorf("store widget: %w", err)
 		}
@@ -123,9 +166,9 @@ func seed(ctx context.Context, tx ports.Store) error {
 	return markSeeded(ctx, tx)
 }
 
-// Create stores a new widget, after the others.
-func (s *Service) Create(ctx context.Context, widget domain.Widget) (domain.Widget, error) {
-	widget, err := s.normalize(widget)
+// Create stores a new widget, where it is wanted or in the first place that has room for it.
+func (s *Service) Create(ctx context.Context, draft domain.WidgetDraft) (domain.Widget, error) {
+	widget, err := s.normalize(draft)
 	if err != nil {
 		return domain.Widget{}, err
 	}
@@ -133,17 +176,25 @@ func (s *Service) Create(ctx context.Context, widget domain.Widget) (domain.Widg
 	widget.ID = uuid.New()
 
 	err = s.store.InTx(ctx, func(tx ports.Store) error {
-		all, err := locked(ctx, tx)
+		stored, err := locked(ctx, tx)
 		if err != nil {
 			return err
 		}
 
-		if len(all) >= domain.MaxWidgets {
+		if len(stored) >= domain.MaxWidgets {
 			return domain.Invalid("there can be at most %d widgets", domain.MaxWidgets)
 		}
 
-		if len(all) > 0 {
-			widget.Position = all[len(all)-1].Position + 1
+		others := domain.RestoreGrid(stored)
+		if !draft.Grid.Placed() {
+			widget = widget.At(domain.FirstFit(others, widget.GridW, widget.GridH))
+		}
+
+		layout := domain.CompactGrid(append(others, widget), widget.ID)
+		widget = find(layout, widget.ID)
+
+		if err := place(ctx, tx, stored, layout); err != nil {
+			return err
 		}
 
 		if widget, err = tx.CreateWidget(ctx, widget); err != nil {
@@ -161,6 +212,8 @@ func (s *Service) Create(ctx context.Context, widget domain.Widget) (domain.Widg
 	return widget, nil
 }
 
+// locked returns the widgets as they are stored, in the order of their positions, and keeps them
+// from changing until the transaction ends.
 func locked(ctx context.Context, tx ports.Store) ([]domain.Widget, error) {
 	if err := tx.LockWidgets(ctx); err != nil {
 		return nil, fmt.Errorf("lock widgets: %w", err)
@@ -174,26 +227,69 @@ func locked(ctx context.Context, tx ports.Store) ([]domain.Widget, error) {
 	return all, nil
 }
 
-// Update replaces a widget's title, config and width.
-func (s *Service) Update(ctx context.Context, widget domain.Widget) (domain.Widget, error) {
+// place stores a layout, as far as it differs from what is stored.
+func place(ctx context.Context, tx ports.Store, stored, layout []domain.Widget) error {
+	for _, saved := range stored {
+		widget := find(layout, saved.ID)
+		if widget.ID == uuid.Nil ||
+			widget.Rect() == saved.Rect() && widget.ColSpan == saved.ColSpan && widget.Position == saved.Position {
+			continue
+		}
+
+		if err := tx.PlaceWidget(ctx, widget); err != nil {
+			return fmt.Errorf("move widget: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// find returns the widget with the ID, or one without any.
+func find(widgets []domain.Widget, id uuid.UUID) domain.Widget {
+	for _, widget := range widgets {
+		if widget.ID == id {
+			return widget
+		}
+	}
+
+	return domain.Widget{}
+}
+
+// Update replaces a widget's title and config, and its place as far as the draft has one. No width
+// in columns, or the one it has, keeps its width on the grid.
+func (s *Service) Update(ctx context.Context, draft domain.WidgetDraft) (domain.Widget, error) {
+	var widget domain.Widget
+
 	err := s.store.InTx(ctx, func(tx ports.Store) error {
-		all, err := locked(ctx, tx)
+		stored, err := locked(ctx, tx)
 		if err != nil {
 			return err
 		}
 
-		for _, saved := range all {
-			if saved.ID == widget.ID {
-				widget.Kind = saved.Kind
-			}
-		}
+		layout := domain.RestoreGrid(stored)
 
-		if widget.Kind == "" {
+		current := find(layout, draft.ID)
+		if current.ID == uuid.Nil {
 			return domain.ErrNotFound
 		}
 
 		// Its kind was checked when it was made, and its plugin may not be there at the moment.
-		if widget, err = widget.Normalize(); err != nil {
+		draft.Kind = current.Kind
+		wish := domain.WidgetPlace{ID: draft.ID, Grid: draft.Grid}
+
+		if draft.ColSpan != 0 {
+			wish.ColSpan = &draft.ColSpan
+		}
+
+		if widget, err = draft.Normalize(); err != nil {
+			return err
+		}
+
+		if layout, err = moved(layout, []domain.WidgetPlace{wish}); err != nil {
+			return err
+		}
+
+		if err := place(ctx, tx, stored, layout); err != nil {
 			return err
 		}
 
@@ -212,18 +308,22 @@ func (s *Service) Update(ctx context.Context, widget domain.Widget) (domain.Widg
 	return widget, nil
 }
 
-// Delete removes a widget.
+// Delete removes a widget and closes the gap.
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	err := s.store.InTx(ctx, func(tx ports.Store) error {
-		if err := tx.LockWidgets(ctx); err != nil {
-			return fmt.Errorf("lock widgets: %w", err)
+		stored, err := locked(ctx, tx)
+		if err != nil {
+			return err
 		}
 
 		if err := tx.DeleteWidget(ctx, id); err != nil {
 			return fmt.Errorf("delete widget: %w", err)
 		}
 
-		return nil
+		// Those below it move up.
+		layout := slices.DeleteFunc(domain.RestoreGrid(stored), func(widget domain.Widget) bool { return widget.ID == id })
+
+		return place(ctx, tx, stored, domain.CompactGrid(layout))
 	})
 	if err != nil {
 		return err
@@ -236,49 +336,25 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 
 // Reorder moves and resizes the widgets, all of them or none.
 func (s *Service) Reorder(ctx context.Context, places []domain.WidgetPlace) error {
-	wanted := make([]uuid.UUID, len(places))
-	spans := map[uuid.UUID]int{}
-
-	for i, place := range places {
-		wanted[i] = place.ID
-
-		if place.ColSpan != nil {
-			if err := domain.ValidateColSpan(*place.ColSpan); err != nil {
-				return err
-			}
-
-			spans[place.ID] = *place.ColSpan
-		}
-	}
-
 	err := s.store.InTx(ctx, func(tx ports.Store) error {
-		all, err := locked(ctx, tx)
+		stored, err := locked(ctx, tx)
 		if err != nil {
 			return err
 		}
 
-		current := make([]uuid.UUID, len(all))
+		layout := domain.RestoreGrid(stored)
 
-		for i, widget := range all {
-			current[i] = widget.ID
-
-			if _, resized := spans[widget.ID]; !resized {
-				spans[widget.ID] = widget.ColSpan
-			}
+		if slices.ContainsFunc(places, func(place domain.WidgetPlace) bool { return !place.Grid.IsZero() }) {
+			layout, err = moved(layout, places)
+		} else {
+			layout, err = ordered(layout, places)
 		}
 
-		order, err := domain.Arrange(current, wanted)
 		if err != nil {
-			return fmt.Errorf("order widgets: %w", err)
+			return err
 		}
 
-		for position, id := range order {
-			if err := tx.PlaceWidget(ctx, id, spans[id], position); err != nil {
-				return fmt.Errorf("move widget: %w", err)
-			}
-		}
-
-		return nil
+		return place(ctx, tx, stored, layout)
 	})
 	if err != nil {
 		return err
@@ -289,10 +365,154 @@ func (s *Service) Reorder(ctx context.Context, places []domain.WidgetPlace) erro
 	return nil
 }
 
-// Replace stores the widgets of a file in place of those there are, within a transaction.
-func (s *Service) Replace(ctx context.Context, tx ports.Store, widgets []domain.Widget) error {
-	if len(widgets) > domain.MaxWidgets {
+// moved puts widgets into other cells. The others make room for them.
+func moved(layout []domain.Widget, places []domain.WidgetPlace) ([]domain.Widget, error) {
+	var wanted []uuid.UUID
+
+	layout = slices.Clone(layout)
+
+	for _, place := range places {
+		i := slices.IndexFunc(layout, func(widget domain.Widget) bool { return widget.ID == place.ID })
+		if i < 0 {
+			return nil, domain.ErrNotFound
+		}
+
+		if slices.Contains(wanted, place.ID) {
+			return nil, domain.Invalid("the layout names something twice")
+		}
+
+		rect, err := resized(layout[i], place.ColSpan)
+		if err != nil {
+			return nil, err
+		}
+
+		rect = place.Grid.Over(rect)
+		if err := rect.Validate(); err != nil {
+			return nil, domain.InvalidIn(fmt.Sprintf("widget %q", layout[i].Title), err)
+		}
+
+		layout[i] = layout[i].At(rect)
+		wanted = append(wanted, place.ID)
+	}
+
+	return domain.CompactGrid(layout, wanted...), nil
+}
+
+// resized is the place of a widget once it has a width in columns, or the one it has for nil. The
+// width on the grid is finer, so it stays if it is that of the columns already.
+func resized(widget domain.Widget, colSpan *int) (domain.GridRect, error) {
+	rect := widget.Rect()
+
+	if colSpan == nil || *colSpan == widget.ColSpan {
+		return rect, nil
+	}
+
+	if err := domain.ValidateColSpan(*colSpan); err != nil {
+		return rect, err
+	}
+
+	rect.W = domain.GridWidthOf(*colSpan)
+	rect.X = min(rect.X, domain.GridColumns-rect.W)
+
+	return rect, nil
+}
+
+// ordered lays the widgets out in another order, for callers that know nothing of the grid.
+func ordered(layout []domain.Widget, places []domain.WidgetPlace) ([]domain.Widget, error) {
+	widgets := make(map[uuid.UUID]domain.Widget, len(layout))
+	current := make([]uuid.UUID, len(layout))
+
+	for i, widget := range layout {
+		widgets[widget.ID], current[i] = widget, widget.ID
+	}
+
+	wanted := make([]uuid.UUID, len(places))
+	changed := false
+
+	for i, place := range domain.ByPosition(places, func(place domain.WidgetPlace) *int { return place.Position }) {
+		wanted[i] = place.ID
+
+		widget, ok := widgets[place.ID]
+		if !ok {
+			return nil, domain.ErrNotFound
+		}
+
+		rect, err := resized(widget, place.ColSpan)
+		if err != nil {
+			return nil, err
+		}
+
+		changed = changed || rect != widget.Rect()
+		widgets[place.ID] = widget.At(rect)
+	}
+
+	order, err := domain.Arrange(current, wanted)
+	if err != nil {
+		return nil, fmt.Errorf("order widgets: %w", err)
+	}
+
+	if slices.ContainsFunc(places, func(place domain.WidgetPlace) bool { return place.Position != nil }) {
+		// Those that are not named keep their order, around the places that are taken.
+		order = order[len(wanted):]
+
+		for i, place := range domain.ByPosition(places, func(place domain.WidgetPlace) *int { return place.Position }) {
+			at := i
+			if place.Position != nil {
+				at = *place.Position
+			}
+
+			order = slices.Insert(order, min(max(at, i), len(order)), place.ID)
+		}
+	}
+
+	// Whoever changes nothing must not lose what the order does not say.
+	if !changed && slices.Equal(order, current) {
+		return layout, nil
+	}
+
+	for i, id := range order {
+		layout[i] = widgets[id]
+	}
+
+	return domain.FlowGrid(layout), nil
+}
+
+// Replace stores the widgets of a file in place of those there are, within a transaction. Those of
+// a file from before there was a grid are laid out in their order.
+func (s *Service) Replace(ctx context.Context, tx ports.Store, drafts []domain.WidgetDraft) error {
+	if len(drafts) > domain.MaxWidgets {
 		return domain.Invalid("there can be at most %d widgets", domain.MaxWidgets)
+	}
+
+	var placed, others []domain.Widget
+
+	for _, draft := range drafts {
+		widget, err := s.normalize(draft)
+		if err != nil {
+			return domain.InvalidIn(fmt.Sprintf("widget %q", draft.Title), err)
+		}
+
+		widget.ID = uuid.New()
+
+		switch {
+		case draft.Grid.Placed():
+			placed = append(placed, widget)
+		case draft.Grid.IsZero():
+			widget.GridH = domain.DefaultGridHeight(widget.Kind)
+			others = append(others, widget)
+		default:
+			others = append(others, widget)
+		}
+	}
+
+	layout := domain.CompactGrid(placed)
+
+	if len(placed) == 0 {
+		layout = domain.FlowGrid(others)
+	} else {
+		for _, widget := range others {
+			layout = domain.CompactGrid(append(layout, widget.At(domain.FirstFit(layout, widget.GridW, widget.GridH))))
+		}
 	}
 
 	all, err := locked(ctx, tx)
@@ -306,21 +526,7 @@ func (s *Service) Replace(ctx context.Context, tx ports.Store, widgets []domain.
 		}
 	}
 
-	for position, widget := range widgets {
-		title := widget.Title
-
-		if widget, err = s.normalize(widget); err != nil {
-			return domain.InvalidIn(fmt.Sprintf("widget %q", title), err)
-		}
-
-		widget.ID, widget.Position = uuid.New(), position
-
-		if _, err := tx.CreateWidget(ctx, widget); err != nil {
-			return fmt.Errorf("store widget: %w", err)
-		}
-	}
-
-	return markSeeded(ctx, tx)
+	return createAll(ctx, tx, layout)
 }
 
 // Imported says that Replace was committed.
