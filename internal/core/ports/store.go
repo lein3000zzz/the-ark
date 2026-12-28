@@ -26,6 +26,7 @@ type Store interface {
 	EmbedStore
 	TelemetryStore
 	AlertStore
+	InstalledPluginStore
 
 	// InTx runs fn in one transaction: all of what it stores is kept, or none of it if fn
 	// returns an error.

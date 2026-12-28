@@ -7,12 +7,13 @@ import { CommandTrigger } from '~/components/command-trigger'
 import { LiveProvider } from '~/components/live-provider'
 import { AlertsNavItem, NavItem } from '~/components/nav-item'
 import { PluginIcon } from '~/components/plugins/plugin-icon'
+import { PluginsProvider } from '~/components/plugins/plugins-provider'
 import { UpdateBanner } from '~/components/update-banner'
 import { NO_STORE } from '~/lib/cache'
 import { fetchFiring } from '~/lib/firing'
 import { gate } from '~/lib/gate'
 import { fetchPlugins, navEntries } from '~/lib/plugins'
-import { PluginsContext } from '~/lib/plugins-context'
+import { usePluginList } from '~/lib/plugins-context'
 import { useSignOut } from '~/lib/use-sign-out'
 
 import type { Route } from './+types/_app'
@@ -44,9 +45,9 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const { me, plugins, firing } = loaderData
 
   return (
-    <PluginsContext value={plugins}>
-      {/* Around the navigation too, which counts what is firing. */}
-      <LiveProvider active={me !== null}>
+    // Around the navigation too, which counts what is firing and lists the plugins there are.
+    <LiveProvider active={me !== null}>
+      <PluginsProvider loaded={plugins}>
         <div className="grid min-h-dvh md:grid-cols-[14rem_minmax(0,1fr)] md:grid-rows-[auto_1fr]">
           <a
             href="#content"
@@ -71,9 +72,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
           >
             <NavItem to="/" title="Overview" icon={<LayoutDashboard size={16} aria-hidden />} />
             <AlertsNavItem firing={firing} />
-            {navEntries(plugins).map(({ path, title, icon }) => (
-              <NavItem key={path} to={path} title={title} icon={<PluginIcon name={icon} />} />
-            ))}
+            <PluginNavItems />
             <NavItem to="/settings" title="Settings" icon={<Settings size={16} aria-hidden />} />
           </nav>
           <main id="content" className="min-w-0 p-5 md:p-8">
@@ -87,9 +86,15 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
             )}
           </main>
         </div>
-      </LiveProvider>
-    </PluginsContext>
+      </PluginsProvider>
+    </LiveProvider>
   )
+}
+
+function PluginNavItems() {
+  return navEntries(usePluginList()).map(({ path, title, icon }) => (
+    <NavItem key={path} to={path} title={title} icon={<PluginIcon name={icon} />} />
+  ))
 }
 
 function Account({ me }: { me: MeReport }) {

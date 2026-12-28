@@ -273,7 +273,9 @@ type fixture struct {
 	other  *pager
 	db     *fakePinger
 	prober *prober
-	vault  *vault.Vault
+	// registry has the plugins, which can come and go.
+	registry *ports.PluginRegistry
+	vault    *vault.Vault
 
 	mu  sync.Mutex
 	now time.Time
@@ -307,6 +309,7 @@ func newFixtureOn(t *testing.T, store ports.Store, mine *pager, now time.Time) *
 	registry, err := ports.NewPluginRegistry(lab{memstore.NewDriver("proxmox")}, f.pager, f.other)
 	require.NoError(t, err)
 
+	f.registry = registry
 	f.Service = alerts.New(alerts.Options{
 		Store: f.store, Vault: secrets, Registry: registry, Events: f.hub, DB: f.db, Log: logging.Noop(), PublicURL: publicURL,
 		Now: f.clock, ReprobeDelay: time.Millisecond, TickInterval: 5 * time.Millisecond,

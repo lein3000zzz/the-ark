@@ -37,6 +37,13 @@ linters:
               desc: HTTP belongs in internal/adapters/httpapi
             - pkg: github.com/jackc/pgx
               desc: storage belongs in internal/adapters/postgres
+        # Others import it, and cannot import what is internal here.
+        sdk:
+          files:
+            - "**/pkg/**/*.go"
+          deny:
+            - pkg: github.com/lein3000zzz/the-ark/internal
+              desc: the SDK must stand on its own
     nolintlint:
       require-explanation: true
       require-specific: true

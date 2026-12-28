@@ -194,6 +194,27 @@ type Embed struct {
 	UpdatedAt      time.Time
 }
 
+type InstalledPlugin struct {
+	ID                   string
+	Name                 string
+	Version              string
+	Description          string
+	Category             string
+	BinaryPath           string
+	Sha256               string
+	Signature            string
+	Manifest             json.RawMessage
+	RequestedPermissions json.RawMessage
+	ApprovedPermissions  json.RawMessage
+	Enabled              bool
+	AllowUnsandboxed     bool
+	Status               string
+	LastError            string
+	LastStartedAt        *time.Time
+	InstalledAt          time.Time
+	UpdatedAt            time.Time
+}
+
 type RecoveryCode struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID

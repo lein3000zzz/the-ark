@@ -328,6 +328,14 @@ func auditChannel(entry domain.AuditEntry, channel domain.AlertChannel) domain.A
 	})
 }
 
+// leadsElsewhere says whether a config has credentials go to somebody else than another one. The channels
+// that come with The Ark have no address in their config.
+func leadsElsewhere(plugin ports.AlertChannelPlugin, before, after json.RawMessage) bool {
+	endpoint, ok := plugin.(ports.ConnectorEndpoint)
+
+	return ok && endpoint.Endpoint(before) != endpoint.Endpoint(after)
+}
+
 // UpdateChannel replaces the settings of a channel. With other credentials, a chat has to be linked
 // again: it may not know whoever writes to it now.
 func (s *Service) UpdateChannel(
@@ -363,6 +371,13 @@ func (s *Service) UpdateChannel(
 		next, plugin, err := s.checkChannel(next, linked)
 		if err != nil {
 			return err
+		}
+
+		// Those that are saved are only for where they were entered for.
+		if leadsElsewhere(plugin, before.Config, next.Config) {
+			if secret, _, err = mergeSecret(json.RawMessage("{}"), in.Secret); err != nil {
+				return err
+			}
 		}
 
 		if err := s.sealSecret(&next, plugin, secret); err != nil {

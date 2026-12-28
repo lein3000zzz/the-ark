@@ -512,7 +512,8 @@ func withMessage(known, refs domain.AlertRefs) domain.AlertRefs {
 func (s *Service) troubled(ctx context.Context, channel domain.AlertChannel, cause error) error {
 	reason := domain.CleanReason(cause.Error())
 
-	if errors.Is(cause, domain.ErrChatGone) {
+	// Whoever cannot be linked has nothing to take back.
+	if _, linkable := s.linker(channel.Kind); linkable && errors.Is(cause, domain.ErrChatGone) {
 		if err := s.unlink(ctx, channel, reason); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
@@ -546,7 +547,8 @@ func callChannel[T any](
 ) (result T, err error) {
 	plugin, ok := s.registry.AlertChannel(channel.Kind)
 	if !ok {
-		return result, domain.Invalid("this version cannot send to %s", channel.Kind)
+		// It may be an external plugin that is just starting again, so this is worth another try.
+		return result, fmt.Errorf("the plugin %s does not run", channel.Kind)
 	}
 
 	secret, err := s.open(channel)

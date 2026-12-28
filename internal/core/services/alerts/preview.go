@@ -169,11 +169,12 @@ func (r *replay) run(ctx context.Context, now time.Time) error {
 			return fmt.Errorf("read snapshots: %w", err)
 		}
 
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-
 		for _, snapshot := range page {
+			// Each may have to ask a plugin.
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+
 			r.silence(snapshot.RecordedAt)
 			r.look(ctx, snapshot)
 
@@ -226,9 +227,13 @@ func (r *replay) look(ctx context.Context, snapshot domain.Snapshot) {
 	observation := r.about.seen
 	observation.Snapshot, observation.Reason = snapshot, ""
 
-	var signals []domain.Signal
+	var (
+		signals  []domain.Signal
+		complete bool
+	)
+
 	if r.rule.SignalKey != "" {
-		signals = r.service.signalsOf(ctx, observation)
+		signals, complete = r.service.signalsOf(ctx, observation)
 	}
 
 	seen := map[string]bool{}
@@ -238,7 +243,7 @@ func (r *replay) look(ctx context.Context, snapshot domain.Snapshot) {
 		r.take(one, snapshot.RecordedAt)
 	}
 
-	if r.rule.SignalKey != "" {
+	if complete {
 		r.missing(snapshot, seen)
 	}
 }
@@ -361,7 +366,8 @@ func (s *Service) readNow(ctx context.Context, rule domain.AlertRule, one observ
 		snapshot.RecordedAt = now
 	}
 
-	found := readings(rule, snapshot, one.seen.Reason, s.signalsOf(ctx, one.seen))
+	signals, _ := s.signalsOf(ctx, one.seen)
+	found := readings(rule, snapshot, one.seen.Reason, signals)
 
 	if rule.Type == domain.RuleNoData && now.Sub(one.heardAt) > max(silentAfter*one.interval, shortestSilence) {
 		for i := range found {
@@ -397,7 +403,8 @@ func (s *Service) Signals(ctx context.Context) ([]SourceSignals, error) {
 		}
 
 		if !one.heardAt.IsZero() {
-			found[i].Status, found[i].Signals = one.seen.Snapshot.Status, s.signalsOf(ctx, one.seen)
+			found[i].Status = one.seen.Snapshot.Status
+			found[i].Signals, _ = s.signalsOf(ctx, one.seen)
 		}
 	}
 

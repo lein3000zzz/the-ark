@@ -22,6 +22,7 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/core/services/embeds"
 	"github.com/lein3000zzz/the-ark/internal/core/services/events"
 	"github.com/lein3000zzz/the-ark/internal/core/services/mail"
+	"github.com/lein3000zzz/the-ark/internal/core/services/plugins"
 	"github.com/lein3000zzz/the-ark/internal/core/services/search"
 	"github.com/lein3000zzz/the-ark/internal/core/services/system"
 	"github.com/lein3000zzz/the-ark/internal/core/services/telemetry"
@@ -50,6 +51,8 @@ type Options struct {
 	Search     *search.Service
 	Updates    *updates.Service
 	Alerts     *alerts.Service
+	// Plugins has the external ones. Those that run are with the Connectors.
+	Plugins *plugins.Service
 
 	// Events is what the live stream passes on, and Streams what ends it at a shutdown.
 	Events  *events.Hub
@@ -141,6 +144,7 @@ func registerRoutes(mux *http.ServeMux, opts Options, log logging.Logger) huma.A
 	h.registerPublicEmbeds()
 	h.registerConnectors()
 	h.registerPlugins()
+	h.registerExternalPlugins()
 	h.registerPower()
 	h.registerCLIProxy()
 	h.registerLive()

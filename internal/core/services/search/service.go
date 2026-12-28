@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -190,7 +191,13 @@ func (s *Service) connected(ctx context.Context) ([]domain.SearchItem, error) {
 		return nil, fmt.Errorf("read latest snapshots: %w", err)
 	}
 
-	for _, snapshot := range snapshots {
+	// All at once, as an external plugin may take its time over each.
+	var (
+		asking sync.WaitGroup
+		found  = make([][]domain.SearchItem, len(snapshots))
+	)
+
+	for i, snapshot := range snapshots {
 		connector := known[snapshot.SourceID]
 
 		plugin, ok := ports.Capable[ports.ConnectorPlugin](s.registry, string(connector.Kind), domain.CapabilitySearch)
@@ -200,14 +207,18 @@ func (s *Service) connected(ctx context.Context) ([]domain.SearchItem, error) {
 
 		connector.SealedSecret = ""
 
-		// One plugin that cannot make sense of what it read must not cost all other results.
-		_ = ports.Guarded(string(connector.Kind), func() {
-			for _, item := range plugin.SearchItems(snapshot.Payload, connector) {
-				item.Kind = cmp.Or(item.Kind, domain.SearchResource)
-				item.URL = domain.SafeLink(item.URL)
-				items = append(items, item)
-			}
+		asking.Go(func() {
+			// One plugin that cannot make sense of what it read must not cost all other results.
+			_ = ports.Guarded(string(connector.Kind), func() { found[i] = plugin.SearchItems(snapshot.Payload, connector) })
 		})
+	}
+
+	asking.Wait()
+
+	for _, item := range slices.Concat(found...) {
+		item.Kind = cmp.Or(item.Kind, domain.SearchResource)
+		item.URL = domain.SafeLink(item.URL)
+		items = append(items, item)
 	}
 
 	return items, nil
