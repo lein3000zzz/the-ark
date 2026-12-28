@@ -3,13 +3,16 @@ package bookmarks
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
@@ -37,6 +40,8 @@ type Result struct {
 	LatencyMS *int
 	// HTTPStatus is the code of the answer, or 0.
 	HTTPStatus int
+	// TLSExpiresAt is when the certificate of the service ends, or nil when it showed none.
+	TLSExpiresAt *time.Time
 	// Reason says why the status is not ok.
 	Reason string
 }
@@ -115,7 +120,55 @@ func (p *Prober) tcp(ctx context.Context, address string) Result {
 	return Result{Status: domain.StatusOK, LatencyMS: &latency}
 }
 
+// firstCertificate remembers when the first certificate that a probe comes across ends: that of
+// the service itself, rather than of where it redirects to.
+type firstCertificate struct {
+	mu   sync.Mutex
+	ends *time.Time
+}
+
+func (c *firstCertificate) saw(state tls.ConnectionState, err error) {
+	chain := state.PeerCertificates
+
+	// One that is not accepted, such as because it has expired, is what there is to know most.
+	var refused *tls.CertificateVerificationError
+	if errors.As(err, &refused) {
+		chain = refused.UnverifiedCertificates
+	}
+
+	c.note(chain)
+}
+
+func (c *firstCertificate) note(chain []*x509.Certificate) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.ends == nil && len(chain) > 0 {
+		ends := chain[0].NotAfter.UTC()
+		c.ends = &ends
+	}
+}
+
+func (c *firstCertificate) expiry() *time.Time {
+	// A connection that was given up may still be on its way.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.ends
+}
+
 func (p *Prober) http(ctx context.Context, address string, skipVerify bool) Result {
+	certificate := &firstCertificate{}
+	result := p.get(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		TLSHandshakeDone: certificate.saw,
+	}), address, skipVerify)
+	// Also when nothing came after the handshake.
+	result.TLSExpiresAt = certificate.expiry()
+
+	return result
+}
+
+func (p *Prober) get(ctx context.Context, address string, skipVerify bool) Result {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

@@ -164,6 +164,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "uptime_24h_pct": {
+            "description": "How much of the last 24 hours the service was up. Missing when it was not looked at",
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
           "url": {
             "type": "string"
           }
@@ -1645,6 +1652,11 @@
           },
           "probe": {
             "$ref": "#/components/schemas/ProbeBody"
+          },
+          "uptime_24h_pct": {
+            "description": "How much of the last 24 hours the service was up",
+            "format": "double",
+            "type": "number"
           }
         },
         "required": [
@@ -2071,6 +2083,11 @@
               "degraded",
               "error"
             ],
+            "type": "string"
+          },
+          "tls_expires_at": {
+            "description": "When the certificate of the service ends, if it showed one",
+            "format": "date-time",
             "type": "string"
           }
         },

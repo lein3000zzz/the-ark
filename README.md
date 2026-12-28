@@ -2,7 +2,8 @@
 
 Self-hosted homelab dashboard and embeddable telemetry hub written in Go and TypeScript.
 
-- Customizable 4-column widget grid, command palette (`Cmd+K` / `Ctrl+K`), and service bookmarks with HTTP/TCP health probes
+- Customizable 4-column widget grid: each widget is compact, standard or detailed, shows the sections you choose, and can be about one connector
+- Command palette (`Cmd+K` / `Ctrl+K`), and service bookmarks with HTTP/TCP health probes, as cards or as a status board with 24-hour uptime and days left on TLS certificates
 - Connectors for Proxmox VE (including guarded VM/LXC power actions), Tailscale, Grafana, and CLIProxyAPI (including guarded management actions)
 - Tokenized `/embed/<token>` iframes and `/badge/<token>.svg` shields with default field redaction and `frame-ancestors` CSP
 - Password auth with 6-digit email 2FA over SMTP (tested with Stalwart), trusted devices, optional Tailscale fast-path, recovery codes, and audit logs
@@ -83,7 +84,7 @@ Settings -> Backup exports and imports non-secret configuration (mail host setti
 
 Add and test connectors from their respective pages. Raw telemetry snapshots are pruned after 7 days; hourly rollups are kept for 30 days.
 
-- Proxmox VE: create a `PVEAuditor` API token (`pveum user add ark@pve`, `pveum acl modify / --users ark@pve --roles PVEAuditor`, `pveum user token add ark@pve dashboard --privsep 0`). To enable VM/LXC power actions, opt in on the connector and grant `VM.PowerMgmt` on `/vms` (`pveum role add ArkPower --privs VM.PowerMgmt`, `pveum acl modify /vms --users ark@pve --roles PVEAuditor,ArkPower`). Destructive `stop` and `shutdown` actions require typing the guest name and are logged to the audit log.
+- Proxmox VE: create a `PVEAuditor` API token (`pveum user add ark@pve`, `pveum acl modify / --users ark@pve --roles PVEAuditor`, `pveum user token add ark@pve dashboard --privsep 0`). To enable VM/LXC power actions, opt in on the connector and grant `VM.PowerMgmt` on `/vms` (`pveum role add ArkPower --privs VM.PowerMgmt`, `pveum acl modify /vms --users ark@pve --roles PVEAuditor,ArkPower`). Roles on `/vms` replace those inherited from `/` rather than add to them, so in the Proxmox UI (Datacenter -> Permissions) add two entries for `/vms`, one with `ArkPower` and one with `PVEAuditor`: with `ArkPower` alone, the guests disappear from The Ark. Proxmox VE 9 also reports what a virtual machine takes up on its node, which is shown as `host` beside the guest's own memory; `host view` means that the guest reports none itself, for which it needs the ballooning device and its driver. Destructive `stop` and `shutdown` actions require typing the guest name and are logged to the audit log.
 - Tailscale: create an OAuth client with `devices:core:read` (recommended, non-expiring) or a 90-day API key.
 - Grafana: create a `Viewer` service account token. Supports firing/pending alerts, dashboard search in `Cmd+K`, and up to 12 Prometheus/Loki metric query cards rendered with `uPlot`.
 - CLIProxyAPI: enable `remote-management` in [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)'s `config.yaml` and enter the base URL (without `/v1`) and management secret key. The page shows quotas and balances, models, accounts, plugins, runtime settings and redacted logs. To enable, disable, verify or reset accounts, renew tokens and change runtime settings, opt in with "Allow management actions" on the connector. Every action is logged to the audit log.

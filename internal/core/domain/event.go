@@ -34,6 +34,9 @@ type Event struct {
 	Snapshot *Snapshot
 	// Reason says why the measurement is not ok.
 	Reason string
+	// UptimePct is how much of the last day a bookmark's service was up, after this measurement,
+	// or nil when that is not known.
+	UptimePct *float64
 	// Change is what was changed, for the kinds that end in changed.
 	Change *Change
 }

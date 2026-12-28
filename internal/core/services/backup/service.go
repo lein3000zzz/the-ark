@@ -277,20 +277,6 @@ func (s *Service) importDashboard(
 		details["bookmarks"] = len(entries)
 	}
 
-	if doc.Widgets != nil {
-		entries, err := toWidgets(doc.Widgets)
-		if err != nil {
-			return err
-		}
-
-		if err := s.widgets.Replace(ctx, tx, entries); err != nil {
-			return err
-		}
-
-		result.Sections = append(result.Sections, "widgets")
-		details["widgets"] = len(entries)
-	}
-
 	var merged telemetry.Merged
 
 	if doc.Connectors != nil {
@@ -306,6 +292,21 @@ func (s *Service) importDashboard(
 		result.IncompleteConnectors = merged.Incomplete
 		result.Sections = append(result.Sections, "connectors")
 		details["connectors"] = len(entries)
+	}
+
+	// After the connectors, as one may be about one of those.
+	if doc.Widgets != nil {
+		entries, err := toWidgets(doc.Widgets, merged.IDs)
+		if err != nil {
+			return err
+		}
+
+		if err := s.widgets.Replace(ctx, tx, entries); err != nil {
+			return err
+		}
+
+		result.Sections = append(result.Sections, "widgets")
+		details["widgets"] = len(entries)
 	}
 
 	// Last, as they are about the others.

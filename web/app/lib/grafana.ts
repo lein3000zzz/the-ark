@@ -139,6 +139,18 @@ export function filterDashboards(
   })
 }
 
+/** What fires before what is about to, and what is silenced last. */
+export const listedAlerts = (alerts: GrafanaAlert[]): GrafanaAlert[] =>
+  alerts.toSorted(
+    (a, b) =>
+      Number(a.silenced) - Number(b.silenced) ||
+      Number(b.state === 'firing') - Number(a.state === 'firing'),
+  )
+
+/** Those that someone starred come first, in the order that Grafana has them in. */
+export const listedDashboards = (dashboards: GrafanaDashboard[]): GrafanaDashboard[] =>
+  dashboards.toSorted((a, b) => Number(b.starred) - Number(a.starred))
+
 /** A query as it is in the config. */
 export interface GrafanaQuery {
   id: string

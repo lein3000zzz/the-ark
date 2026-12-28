@@ -149,6 +149,26 @@ func (m *Store) RollupsSince(
 	return rollups, nil
 }
 
+// RollupMeans returns the mean of one metric for each source that has any.
+func (m *Store) RollupMeans(
+	_ context.Context, kind domain.SourceKind, ids []uuid.UUID, metric string, since time.Time,
+) (map[uuid.UUID]float64, error) {
+	defer m.lock()()
+
+	means, counts := map[uuid.UUID]float64{}, map[uuid.UUID]int{}
+
+	for key, rollup := range m.s.rollups {
+		if key.kind != kind || key.metric != metric || !slices.Contains(ids, key.id) || rollup.Bucket.Before(since) {
+			continue
+		}
+
+		counts[key.id] += rollup.Count
+		means[key.id] += (rollup.Avg - means[key.id]) * float64(rollup.Count) / float64(counts[key.id])
+	}
+
+	return means, nil
+}
+
 // DeleteTelemetry removes everything measured of a source.
 func (m *Store) DeleteTelemetry(_ context.Context, kind domain.SourceKind, id uuid.UUID) error {
 	defer m.lock()()

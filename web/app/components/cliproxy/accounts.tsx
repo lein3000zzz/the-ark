@@ -17,6 +17,7 @@ import {
 } from '~/lib/cliproxy-actions'
 import { formatAmount, formatPercent, formatUntil, share } from '~/lib/units'
 
+import { AccountChip } from './account-chip'
 import { AccountDialog } from './account-dialog'
 import { ActionButton, ReadOnlyChip } from './action-button'
 import { RecentRequests } from './recent-requests'
@@ -31,13 +32,6 @@ interface AccountsProps {
   now: number
   /** The ID of the account that a link led to. It is shown whatever is searched for. */
   focused: string | null
-}
-
-const STATES: Record<CLIProxyAccount['status'], { label: string; look: string }> = {
-  active: { label: 'Active', look: 'lein-chip-strong lein-chip-live' },
-  cooldown: { label: 'Cooling down', look: 'border-dashed border-destructive text-destructive' },
-  error: { label: 'Error', look: 'border-destructive text-destructive' },
-  disabled: { label: 'Disabled', look: '' },
 }
 
 export function Accounts({ accounts, total, models, actions, now, focused }: AccountsProps) {
@@ -184,7 +178,6 @@ function Cells({
   onOpen: () => void
 }) {
   const { provider, label, plan, tier, status, message, retry_at, model_cooldowns } = account
-  const { label: state, look } = STATES[status]
   const until = formatUntil(retry_at, now)
 
   return (
@@ -201,7 +194,7 @@ function Cells({
         )}
       </th>
       <td className="whitespace-nowrap">
-        <span className={`lein-chip ${look}`}>{state}</span>
+        <AccountChip status={status} />
       </td>
       <td className="min-w-40">
         <span className="grid gap-1 break-words">

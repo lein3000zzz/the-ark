@@ -17,17 +17,23 @@ import {
 import { fetchPart, mergeOverview, type OverviewData } from './overview'
 import {
   actionsFor,
+  busiestGuests,
+  distinctPools,
   filterGuests,
   guestKey,
+  hostMemory,
   isDestructive,
+  isMemoryGuessed,
   nodeMetric,
   proxmoxPayload,
   readOnlyReason,
   type GuestFilter,
   type ProxmoxGuest,
+  type ProxmoxStorage,
 } from './proxmox'
 import {
   filterDevices,
+  listedDevices,
   tailscalePayload,
   warningsOf,
   type TailscaleDevice,
@@ -199,10 +205,38 @@ describe('the summaries of the overview', () => {
       { a: snapshot(1) },
     )
 
-    expect(await fetchPart(client, 'summaries')).toEqual({
+    const summaries = await fetchPart(client, 'summaries')
+    const overview = {
+      widgets: [{ kind: 'proxmox_overview', config: {} }],
+      connectors: [connector('a')],
+    } as unknown as OverviewData
+
+    expect(asked).toEqual(['list', 'a', 'g', 'new'])
+    expect(mergeOverview(overview, { summaries }).summaries).toEqual({
       a: { ...snapshot(1), payload: { summary: { nodes_online: 1 } } },
     })
-    expect(asked).toEqual(['list', 'a', 'g', 'new'])
+  })
+
+  it('have the machines as soon as a widget shows them, and as long as it does', () => {
+    const overview = (config: object) =>
+      ({
+        widgets: [{ kind: 'proxmox_overview', config }],
+        connectors: [connector('a'), connector('b')],
+        summaries: { a: snapshot(1), b: snapshot(1) },
+      }) as unknown as OverviewData
+    const short = { ...snapshot(1), payload: { summary: { nodes_online: 1 } } }
+    const all = overview({ show_nodes: true })
+
+    expect(mergeOverview(all, {}).summaries).toEqual({ a: snapshot(1), b: snapshot(1) })
+    expect(mergeOverview(all, {}).summaries!.a).toBe(all.summaries!.a)
+    expect(mergeOverview(overview({ show_nodes: true, connector_id: 'b' }), {}).summaries).toEqual({
+      a: short,
+      b: snapshot(1),
+    })
+    expect(mergeOverview(all, { widgets: overview({}).widgets }).summaries).toEqual({
+      a: short,
+      b: short,
+    })
   })
 })
 
@@ -217,6 +251,12 @@ const guest = (vmid: number, more: Partial<ProxmoxGuest> = {}) =>
     template: false,
     ...more,
   }) as unknown as ProxmoxGuest
+
+const memory = (mem_used: number, mem_host?: number, more = {}) =>
+  guest(1, { mem_used, mem_host, ...more })
+
+const pool = (storage: string, node: string, shared: boolean, status = 'available') =>
+  ({ storage, node, shared, status }) as ProxmoxStorage
 
 describe('guests', () => {
   const guests = [
@@ -238,6 +278,48 @@ describe('guests', () => {
     expect(found({ query: 'WEB prod' })).toEqual([100])
     expect(found({ query: '20' })).toEqual([200])
     expect(found({ query: 'web', type: 'lxc' })).toEqual([])
+  })
+
+  it('say how much memory they take up on their node, if that is something else', () => {
+    const GiB = 1024 ** 3
+
+    expect(hostMemory(memory(GiB, 4 * GiB))).toBe(4 * GiB)
+    expect(hostMemory(memory(4 * GiB, GiB))).toBe(GiB)
+    expect(hostMemory(memory(GiB, GiB + 60 * 1024 ** 2))).toBeNull()
+    expect(hostMemory(memory(64 * GiB, 65 * GiB))).toBeNull()
+    expect(hostMemory(memory(GiB))).toBeNull()
+    expect(hostMemory(memory(0, 4 * GiB, { status: 'stopped' }))).toBeNull()
+
+    expect(isMemoryGuessed(memory(GiB, GiB))).toBe(true)
+    expect(isMemoryGuessed(memory(GiB, GiB + 1))).toBe(false)
+    expect(isMemoryGuessed(memory(GiB))).toBe(false)
+    expect(isMemoryGuessed(memory(GiB, GiB, { type: 'lxc' }))).toBe(false)
+  })
+
+  it('are listed by how busy they are, without the templates', () => {
+    const busy = [
+      guest(1, { cpu_pct: 5, mem_used: 1 }),
+      guest(2, { cpu_pct: 0, mem_used: 9, status: 'stopped' }),
+      guest(3, { cpu_pct: 5, mem_used: 2 }),
+      guest(4, { cpu_pct: 50, mem_used: 0 }),
+      guest(5, { cpu_pct: 99, mem_used: 0, template: true }),
+    ]
+
+    expect(busiestGuests(busy, 'running').map(({ vmid }) => vmid)).toEqual([4, 3, 1])
+    expect(busiestGuests(busy, 'all').map(({ vmid }) => vmid)).toEqual([4, 3, 1, 2])
+  })
+
+  it('share storage, which counts once', () => {
+    const pools = [
+      pool('nas', 'a', true, 'unknown'),
+      pool('local', 'a', false),
+      pool('nas', 'b', true),
+      pool('local', 'b', false),
+      pool('nas', 'c', true),
+      pool('lost', 'a', true, 'unknown'),
+    ]
+
+    expect(distinctPools(pools)).toEqual([pools[1], pools[2], pools[3], pools[5]])
   })
 
   it('have the key that links lead to', () => {
@@ -320,6 +402,25 @@ describe('devices', () => {
     expect(found('updates')).toEqual(['old'])
     expect(found('all', '100.64 SERVER')).toEqual(['nas'])
     expect(found('online', 'phone')).toEqual([])
+  })
+
+  it('are listed with those online first, or only those with an issue', () => {
+    const some = [
+      device('z', { authorized: true }),
+      device('off', { online: false, authorized: true }),
+      device('b', { authorized: false }),
+      device('a', { authorized: true, key_expiring_soon: true }),
+    ]
+    const listed = (which: Parameters<typeof listedDevices>[1]) =>
+      listedDevices(some, which).map(({ id }) => id)
+
+    expect(listed('all')).toEqual(['a', 'b', 'z', 'off'])
+    expect(listed('online')).toEqual(['a', 'b', 'z'])
+    expect(listed('issues')).toEqual(['a', 'b'])
+
+    const same = ['2', '1'].map((id) => device(id, { hostname: 'localhost' }))
+
+    expect(listedDevices(same, 'all')).toEqual(listedDevices(same.toReversed(), 'all'))
   })
 
   it('that need someone are counted in words', () => {

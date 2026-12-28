@@ -1,11 +1,9 @@
 import { RefreshCw, RotateCcw } from 'lucide-react'
 
-import { Meter } from '~/components/meter'
 import {
   formatMetric,
   groupQuotas,
   isLow,
-  quotaUntil,
   type AccountQuota,
   type CLIProxyAccount,
   type CLIProxyPlugin,
@@ -16,6 +14,7 @@ import { formatDateTime } from '~/lib/health'
 import { formatUntil, plural } from '~/lib/units'
 
 import { ActionButton, ReadOnlyChip } from './action-button'
+import { QuotaWindow } from './quota-window'
 
 interface QuotasProps {
   accounts: CLIProxyAccount[]
@@ -135,7 +134,7 @@ function Account({ quota: { account, windows }, names, actions, now }: AccountPr
             // An account can have two windows of the same name.
             // oxlint-disable-next-line react/no-array-index-key
             <li key={`${window.plugin} ${window.group} ${window.window} ${index}`}>
-              <Window quota={window} now={now} />
+              <QuotaWindow quota={window} now={now} />
             </li>
           ))}
         </ul>
@@ -178,31 +177,5 @@ function Account({ quota: { account, windows }, names, actions, now }: AccountPr
         )}
       </footer>
     </>
-  )
-}
-
-function Window({ quota, now }: { quota: CLIProxyQuota; now: number }) {
-  const { account, group, window, description, remaining_pct, observed_at, renewed } = quota
-  const until = quotaUntil(quota, now)
-
-  return (
-    <div
-      className="grid gap-1.5"
-      title={observed_at ? `Known since ${formatDateTime(observed_at)}` : undefined}
-    >
-      <Meter
-        label={[group, window].filter(Boolean).join(' · ')}
-        name={[account, group, window].filter(Boolean).join(' ')}
-        percent={remaining_pct}
-        of="left"
-        detail={until ? `resets ${until}` : undefined}
-        alarm={isLow(quota)}
-      />
-      {(description || renewed) && (
-        <p className="text-xs break-words text-muted-foreground">
-          {[description, renewed && 'Not used since it was reset'].filter(Boolean).join(' · ')}
-        </p>
-      )}
-    </div>
   )
 }

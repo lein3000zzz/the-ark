@@ -190,6 +190,11 @@ type TelemetryStore interface {
 	AddToRollups(ctx context.Context, kind domain.SourceKind, id uuid.UUID, samples []domain.MetricSample) error
 	// RollupsSince returns a source's hours, the oldest first.
 	RollupsSince(ctx context.Context, kind domain.SourceKind, id uuid.UUID, since time.Time) ([]domain.Rollup, error)
+	// RollupMeans returns the mean of one metric for each source that has any, over the hours that
+	// began since a time.
+	RollupMeans(
+		ctx context.Context, kind domain.SourceKind, ids []uuid.UUID, key string, since time.Time,
+	) (map[uuid.UUID]float64, error)
 
 	// DeleteTelemetry removes everything measured of a source.
 	DeleteTelemetry(ctx context.Context, kind domain.SourceKind, id uuid.UUID) error

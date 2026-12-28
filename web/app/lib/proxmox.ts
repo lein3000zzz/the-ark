@@ -55,6 +55,8 @@ export interface ProxmoxGuest {
   cpus: number
   mem_used: number
   mem_total: number
+  /** What it takes up on its node. Only Proxmox VE 9 and later say so, for virtual machines. */
+  mem_host?: number
   disk_used: number
   disk_total: number
   net_in: number
@@ -94,6 +96,58 @@ export function proxmoxPayload(payload: Payload): ProxmoxPayload | null {
     [payload.nodes, payload.guests, payload.storage].every(Array.isArray)
     ? (payload as unknown as ProxmoxPayload)
     : null
+}
+
+/** A smaller difference than both of these is not worth a word. */
+const HOST_BYTES = 64 * 1024 * 1024
+const HOST_SHARE = 0.05
+
+/** What a virtual machine takes up on its node, if that is far from what is in use inside of it. */
+export function hostMemory({ status, mem_used, mem_host }: ProxmoxGuest): number | null {
+  if (status !== 'running' || !mem_host) {
+    return null
+  }
+
+  const difference = Math.abs(mem_host - mem_used)
+
+  return difference > HOST_BYTES && difference > HOST_SHARE * Math.max(mem_host, mem_used)
+    ? mem_host
+    : null
+}
+
+/**
+ * Whether the memory of a virtual machine is only known from the outside. Proxmox puts the very
+ * same number into both when nothing in the guest tells it more.
+ */
+export const isMemoryGuessed = ({ status, type, mem_used, mem_host }: ProxmoxGuest): boolean =>
+  status === 'running' && type === 'qemu' && !!mem_host && mem_host === mem_used
+
+/** The guests that are the busiest first. A template is none that could be. */
+export function busiestGuests(guests: ProxmoxGuest[], state: 'running' | 'all'): ProxmoxGuest[] {
+  return guests
+    .filter(({ status, template }) => !template && (state === 'all' || status === 'running'))
+    .toSorted(
+      (a, b) =>
+        Number(b.status === 'running') - Number(a.status === 'running') ||
+        b.cpu_pct - a.cpu_pct ||
+        b.mem_used - a.mem_used ||
+        a.vmid - b.vmid,
+    )
+}
+
+const isAvailable = ({ status }: ProxmoxStorage): boolean => status === 'available'
+
+/** Each storage pool once. One that is shared is listed for every node, and may be lost to some. */
+export function distinctPools(storage: ProxmoxStorage[]): ProxmoxStorage[] {
+  return storage.filter((pool) => {
+    if (!pool.shared) {
+      return true
+    }
+
+    const same = storage.filter(({ shared, storage: name }) => shared && name === pool.storage)
+
+    return pool === (same.find(isAvailable) ?? same[0])
+  })
 }
 
 /** What tells a guest from all others, as the links from the search have it. */
