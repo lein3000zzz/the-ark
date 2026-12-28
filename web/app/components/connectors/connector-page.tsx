@@ -13,6 +13,7 @@ import { MessageNotice, type Message } from '~/components/form'
 import { StateChip } from '~/components/state-chip'
 import { connectorPath, type ConnectorPageData } from '~/lib/connector-page'
 import { formatDateTime, formatTime } from '~/lib/health'
+import { pagePath } from '~/lib/plugins'
 import { useApi } from '~/lib/use-api'
 import { useConnectorPage } from '~/lib/use-connector-page'
 
@@ -26,8 +27,8 @@ interface ConnectorPageProps {
   form: ConnectorForm
   /** What to enter and where to get it, for someone who has connected nothing yet. */
   intro: ReactNode
-  /** What the connector said when it last answered. */
-  children: (connector: ConnectorBody, snapshot: SnapshotBody) => ReactNode
+  /** What the connector said when it last answered, and how to load it again. */
+  children: (connector: ConnectorBody, snapshot: SnapshotBody, reload: () => void) => ReactNode
 }
 
 /** What is open. All but the first is about one connector, and closes when another is shown. */
@@ -54,7 +55,7 @@ export function ConnectorPage({
     if (id && id === connector?.id) {
       void reload()
     } else {
-      void navigate(id ? connectorPath(kind, id) : `/${kind}`, { preventScrollReset: true })
+      void navigate(id ? connectorPath(kind, id) : pagePath(kind), { preventScrollReset: true })
     }
   }
 
@@ -108,7 +109,7 @@ export function ConnectorPage({
           ) : (
             <ConnectorState connector={connector} shown={shown} />
           )}
-          {shown && children(connector, shown)}
+          {shown && children(connector, shown, () => void reload())}
         </div>
       )}
 

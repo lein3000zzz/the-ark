@@ -32,6 +32,8 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/adapters/postgres"
 	"github.com/lein3000zzz/the-ark/internal/buildinfo"
 	"github.com/lein3000zzz/the-ark/internal/config"
+	"github.com/lein3000zzz/the-ark/internal/core/ports"
+	"github.com/lein3000zzz/the-ark/internal/core/services/telemetry"
 	"github.com/lein3000zzz/the-ark/internal/memstore"
 	"github.com/lein3000zzz/the-ark/internal/obs"
 	"github.com/lein3000zzz/the-ark/internal/updater"
@@ -349,7 +351,10 @@ type world struct {
 	mu   sync.Mutex
 	tags []string
 	api  http.Handler // nil while it is being replaced
-	stop func()
+	// plugins are those of the API that runs now.
+	plugins    *ports.PluginRegistry
+	connectors *telemetry.Connectors
+	stop       func()
 }
 
 func newWorld(t *testing.T, db database) *world {
@@ -434,7 +439,7 @@ func (w *world) start(version string) {
 	w.stop = app.poll(context.WithoutCancel(w.t.Context()))
 
 	w.mu.Lock()
-	w.api = app.api
+	w.api, w.plugins, w.connectors = app.api, app.plugins, app.connectors
 	w.mu.Unlock()
 }
 

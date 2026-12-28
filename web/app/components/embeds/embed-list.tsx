@@ -4,7 +4,14 @@ import { useState, type ReactNode } from 'react'
 import { createBrowserClient, type EmbedBody } from '~/api/client'
 import { Dialog } from '~/components/dialog'
 import { MessageNotice, type Message } from '~/components/form'
-import { describeOrigins, describeSource, EMBEDS, settingsOf, type EmbedsData } from '~/lib/embeds'
+import {
+  describeOrigins,
+  describeSource,
+  embedInfo,
+  settingsOf,
+  type EmbedsData,
+} from '~/lib/embeds'
+import { usePlugins } from '~/lib/plugins-context'
 import { useApi } from '~/lib/use-api'
 
 interface EmbedListProps {
@@ -21,6 +28,7 @@ type Asked = { what: 'rotate' | 'delete'; embed: EmbedBody } | null
 
 export function EmbedList({ embeds, data, selected, onSelect, onEdit, onChanged }: EmbedListProps) {
   const [asked, setAsked] = useState<Asked>(null)
+  const plugins = usePlugins()
 
   return (
     <>
@@ -34,7 +42,8 @@ export function EmbedList({ embeds, data, selected, onSelect, onEdit, onChanged 
           >
             <Entry
               embed={embed}
-              source={describeSource(embed, data)}
+              kindTitle={embedInfo(embed.kind, plugins)?.title ?? embed.kind}
+              source={describeSource(embed, data, plugins)}
               selected={embed.id === selected}
               onSelect={() => onSelect(embed.id)}
               onChanged={onChanged}
@@ -72,6 +81,8 @@ export function EmbedList({ embeds, data, selected, onSelect, onEdit, onChanged 
 
 interface EntryProps {
   embed: EmbedBody
+  /** What its kind is called. */
+  kindTitle: string
   /** What it is about, or null if that is gone. */
   source: string | null
   selected: boolean
@@ -80,10 +91,10 @@ interface EntryProps {
   children: ReactNode
 }
 
-function Entry({ embed, source, selected, onSelect, onChanged, children }: EntryProps) {
+function Entry({ embed, kindTitle, source, selected, onSelect, onChanged, children }: EntryProps) {
   const { busy, run } = useApi()
   const [failure, setFailure] = useState<string | null>(null)
-  const { id, title, kind, enabled, allowed_origins } = embed
+  const { id, title, enabled, allowed_origins } = embed
 
   async function toggle() {
     const outcome = await run(() =>
@@ -108,7 +119,7 @@ function Entry({ embed, source, selected, onSelect, onChanged, children }: Entry
             {title}
           </h2>
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="lein-chip">{EMBEDS[kind].title}</span>
+            <span className="lein-chip">{kindTitle}</span>
             {source === null ? (
               <span className="text-destructive">What it is about is gone</span>
             ) : (

@@ -40,13 +40,13 @@ type dashboard struct {
 func newDashboard(t *testing.T, store ports.Store, secrets ports.Vault) dashboard {
 	t.Helper()
 
-	d := dashboard{hub: events.New(), driver: memstore.NewDriver(domain.ConnectorProxmox)}
+	d := dashboard{hub: events.New(), driver: memstore.NewDriver("proxmox")}
 
-	registry, err := ports.NewConnectorRegistry(d.driver)
+	registry, err := ports.NewPluginRegistry(d.driver)
 	require.NoError(t, err)
 
 	d.bookmarks = bookmarks.New(bookmarks.Options{Store: store, Events: d.hub})
-	d.widgets = widgets.New(store, d.hub)
+	d.widgets = widgets.New(store, registry, d.hub)
 	d.connectors = telemetry.NewConnectors(telemetry.Options{
 		Store: store, Vault: secrets, Registry: registry, Events: d.hub, Log: logging.Noop(),
 	})
@@ -130,7 +130,7 @@ func TestSchedulerOnTheDatabase(t *testing.T) {
 		}, nil
 	})
 
-	connector, err := d.connectors.Create(t.Context(), domain.Client{}, user.ID, domain.ConnectorProxmox, connectorInput())
+	connector, err := d.connectors.Create(t.Context(), domain.Client{}, user.ID, "proxmox", connectorInput())
 	require.NoError(t, err)
 
 	assert.Eventually(t, func() bool {
@@ -177,7 +177,7 @@ func TestFirstWidgetsRace(t *testing.T) {
 
 	for range 8 {
 		group.Go(func() {
-			list, err := widgets.New(store, events.New()).List(t.Context())
+			list, err := widgets.New(store, nil, events.New()).List(t.Context())
 			if assert.NoError(t, err) {
 				assert.Len(t, list, 2)
 			}
@@ -214,7 +214,7 @@ func TestNoDeadlocksOnTheDashboard(t *testing.T) {
 		places[len(places)-1-i] = domain.BookmarkPlace{ID: entry.ID}
 	}
 
-	connector, err := d.connectors.Create(ctx, domain.Client{}, user.ID, domain.ConnectorProxmox, connectorInput())
+	connector, err := d.connectors.Create(ctx, domain.Client{}, user.ID, "proxmox", connectorInput())
 	require.NoError(t, err)
 
 	_, err = d.widgets.List(ctx)

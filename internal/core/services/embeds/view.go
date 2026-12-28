@@ -2,6 +2,7 @@ package embeds
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
 
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
+	"github.com/lein3000zzz/the-ark/internal/core/ports"
 )
 
 const (
@@ -45,10 +47,17 @@ func (s *Service) Badge(ctx context.Context, token string, look BadgeLook) ([]by
 	}
 
 	if look.Label == "" {
-		look.Label = publicText(embed.Config.BadgeLabel, maxPublicName)
+		look.Label = domain.PublicText(embed.Config.BadgeLabel, maxPublicName)
 	}
 
-	return drawBadge(view, look), nil
+	return drawBadge(view, s.usualLabel(embed), look), nil
+}
+
+// usualLabel is the left side of a badge that nobody has set, or empty for the title.
+func (s *Service) usualLabel(embed domain.Embed) string {
+	spec, _ := s.spec(embed.Kind)
+
+	return spec.DefaultBadgeLabel
 }
 
 func (s *Service) find(ctx context.Context, token string) (domain.Embed, error) {
@@ -72,7 +81,7 @@ func (s *Service) find(ctx context.Context, token string) (domain.Embed, error) 
 func (s *Service) render(ctx context.Context, embed domain.Embed) (View, error) {
 	view := View{
 		Kind:           string(embed.Kind),
-		Title:          publicText(embed.Title, maxPublicName),
+		Title:          domain.PublicText(embed.Title, maxPublicName),
 		Status:         string(domain.StatusUnknown),
 		AllowedOrigins: append([]string{}, embed.AllowedOrigins...),
 	}
@@ -84,8 +93,7 @@ func (s *Service) render(ctx context.Context, embed domain.Embed) (View, error) 
 		s.renderHealth(ctx, &view)
 	case domain.EmbedBookmarks, domain.EmbedBookmarkStatus:
 		err = s.renderBookmarks(ctx, embed, &view)
-	case domain.EmbedProxmox, domain.EmbedTailscale, domain.EmbedGrafanaAlerts, domain.EmbedGrafanaMetric,
-		domain.EmbedCLIProxy:
+	default:
 		err = s.renderConnector(ctx, embed, &view)
 	}
 
@@ -108,7 +116,17 @@ func (s *Service) renderHealth(ctx context.Context, view *View) {
 	}
 }
 
+// renderConnector shows what the plugin of an embed makes of the last poll. Without the plugin,
+// nothing is known.
 func (s *Service) renderConnector(ctx context.Context, embed domain.Embed, view *View) error {
+	owner, _ := s.registry.OwnerOfEmbed(embed.Kind)
+	spec, _ := s.registry.EmbedSpec(embed.Kind)
+
+	sanitizer, ok := ports.Capable[ports.EmbedSanitizer](s.registry, owner, domain.CapabilityEmbeds)
+	if !ok {
+		return nil
+	}
+
 	connector, err := s.store.Connector(ctx, embed.SourceID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil
@@ -119,7 +137,7 @@ func (s *Service) renderConnector(ctx context.Context, embed domain.Embed, view 
 	}
 
 	// What a connector said before it was paused is not how things are now.
-	if connector.Kind != embed.Kind.Connector() || !connector.Enabled {
+	if string(connector.Kind) != owner || !connector.Enabled {
 		return nil
 	}
 
@@ -141,31 +159,59 @@ func (s *Service) renderConnector(ctx context.Context, embed domain.Embed, view 
 
 	var hour []domain.Snapshot
 
-	if embed.Kind == domain.EmbedProxmox || embed.Kind == domain.EmbedTailscale {
+	if spec.NeedsHistory {
 		hour, err = s.store.SnapshotsSince(ctx, domain.SourceConnector, connector.ID, s.now().Add(-time.Hour))
 		if err != nil {
 			return fmt.Errorf("read snapshots: %w", err)
 		}
 	}
 
-	switch embed.Kind {
-	case domain.EmbedProxmox:
-		view.Proxmox = proxmoxView(latest, hour, embed.Config)
-	case domain.EmbedTailscale:
-		view.Tailscale = tailscaleView(latest, hour)
-	case domain.EmbedGrafanaAlerts:
-		view.Alerts = alertsView(latest, embed.Config)
-		view.Status = string(alertsStatus(view.Alerts))
-	case domain.EmbedGrafanaMetric:
-		var status domain.Status
+	var shown domain.EmbedPluginView
 
-		view.Metric, status = metricView(latest, embed.Config)
-		view.Status = string(status)
-	case domain.EmbedCLIProxy:
-		view.CLIProxy = cliproxyView(latest)
+	panicked := ports.Guarded(owner, func() {
+		shown, err = sanitizer.SanitizeEmbed(embed.Kind, latest, hour, connector.Config, embed.Config)
+	})
+	if err := errors.Join(panicked, err); err != nil {
+		// Strangers get the status alone. Why is for the log.
+		s.log.Warn(ctx, "a plugin cannot show an embed", "embed_id", embed.ID.String(), "plugin", owner, logging.Err(err))
+
+		return nil
 	}
 
+	manifest, _ := s.registry.Manifest(owner)
+	redaction := domain.Redaction{LocalNames: manifest.Source != domain.PluginBuiltin}
+
+	pluginView(view, spec, redaction, shown)
+	s.renderBadge(ctx, owner, embed, latest, connector.Config, redaction, view)
+
 	return nil
+}
+
+func (s *Service) renderBadge(
+	ctx context.Context, owner string, embed domain.Embed, latest domain.Snapshot, config json.RawMessage,
+	redaction domain.Redaction, view *View,
+) {
+	renderer, ok := ports.Capable[ports.BadgeRenderer](s.registry, owner, domain.CapabilityBadges)
+	if !ok {
+		return
+	}
+
+	var (
+		label, value, tone string
+		something          bool
+	)
+
+	if err := ports.Guarded(owner, func() {
+		label, value, tone, something = renderer.RenderBadge(embed.Kind, latest, config, embed.Config)
+	}); err != nil {
+		s.log.Warn(ctx, "a plugin cannot draw a badge", "embed_id", embed.ID.String(), "plugin", owner, logging.Err(err))
+
+		return
+	}
+
+	if something {
+		view.badge = badge{label: redaction.Text(label), value: redaction.Text(value), tone: tone}
+	}
 }
 
 func (s *Service) renderBookmarks(ctx context.Context, embed domain.Embed, view *View) error {
@@ -462,7 +508,7 @@ func concerns(event domain.Event, embed domain.Embed) bool {
 	case domain.EventConnectorSnapshot:
 		return event.Snapshot.SourceID == embed.SourceID
 	case domain.EventConnectorChanged:
-		return embed.Kind.Connector() != "" && (event.Change.ID == embed.SourceID || event.Change.ID == uuid.Nil)
+		return !embed.Kind.Core() && (event.Change.ID == embed.SourceID || event.Change.ID == uuid.Nil)
 	default:
 		return false
 	}

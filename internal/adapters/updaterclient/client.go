@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/rest"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/rest"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
 	"github.com/lein3000zzz/the-ark/internal/updater/protocol"

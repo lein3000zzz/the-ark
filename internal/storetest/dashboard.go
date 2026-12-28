@@ -82,7 +82,7 @@ func testConnectors(t *testing.T, store ports.Store) {
 	ctx, at := t.Context(), now()
 
 	connector, err := store.CreateConnector(ctx, domain.Connector{
-		ID: uuid.New(), Kind: domain.ConnectorProxmox, Name: "Home", Enabled: true,
+		ID: uuid.New(), Kind: "proxmox", Name: "Home", Enabled: true,
 		Config: json.RawMessage(`{"url":"https://pve.example.com"}`), SealedSecret: "v1:sealed", PollIntervalSec: 45,
 	})
 	require.NoError(t, err)
@@ -100,13 +100,13 @@ func testConnectors(t *testing.T, store ports.Store) {
 	assert.True(t, polled.UpdatedAt.Equal(connector.UpdatedAt), "a poll is not an update")
 
 	changed := polled
-	changed.Kind, changed.Name, changed.Enabled = domain.ConnectorGrafana, "Lab", false
+	changed.Kind, changed.Name, changed.Enabled = "grafana", "Lab", false
 	changed.Config, changed.SealedSecret, changed.PollIntervalSec = json.RawMessage(`{}`), "", 60
 	changed.LastStatus = domain.StatusOK
 
 	saved, err := store.UpdateConnector(ctx, changed)
 	require.NoError(t, err)
-	assert.Equal(t, domain.ConnectorProxmox, saved.Kind, "the kind stays")
+	assert.Equal(t, domain.ConnectorKind("proxmox"), saved.Kind, "the kind stays")
 	assert.Equal(t, "Lab", saved.Name)
 	assert.False(t, saved.Enabled)
 	assert.JSONEq(t, `{}`, string(saved.Config))
@@ -137,7 +137,7 @@ func testConnectors(t *testing.T, store ports.Store) {
 	require.NoError(t, store.InTx(ctx, func(tx ports.Store) error {
 		for _, name := range names {
 			if _, err := tx.CreateConnector(ctx, domain.Connector{
-				ID: uuid.New(), Kind: domain.ConnectorProxmox, Name: name, Config: json.RawMessage(`{}`),
+				ID: uuid.New(), Kind: "proxmox", Name: name, Config: json.RawMessage(`{}`),
 			}); err != nil {
 				return err
 			}

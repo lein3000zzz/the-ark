@@ -11,6 +11,7 @@ import (
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
 	"github.com/stretchr/testify/require"
 
+	"github.com/lein3000zzz/the-ark/internal/adapters/httpapi"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
 	"github.com/lein3000zzz/the-ark/internal/core/services/embeds"
@@ -19,16 +20,25 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/memstore"
 )
 
+// View is an embed as it goes over the wire.
+type View = httpapi.EmbedView
+
+// Wire is what the API makes of what the core lets out.
+func Wire(view embeds.View) View { return httpapi.NewEmbedView(view) }
+
 // Show stores what a poll brought, and returns an embed of it along with its JSON.
 func Show(
-	t *testing.T, kind domain.EmbedKind, config domain.EmbedConfig, connectorConfig json.RawMessage, result ports.PollResult,
-) (embeds.View, string) {
+	t *testing.T, plugin ports.Plugin, kind domain.EmbedKind, config domain.EmbedConfig, connectorConfig json.RawMessage, result ports.PollResult,
+) (View, string) {
 	t.Helper()
 
 	ctx, store := t.Context(), memstore.New()
 
+	registry, err := ports.NewPluginRegistry(plugin)
+	require.NoError(t, err)
+
 	connector, err := store.CreateConnector(ctx, domain.Connector{
-		ID: uuid.New(), Kind: kind.Connector(), Name: "Home", Enabled: true, Config: connectorConfig,
+		ID: uuid.New(), Kind: domain.ConnectorKind(plugin.Manifest().ID), Name: "Home", Enabled: true, Config: connectorConfig,
 	})
 	require.NoError(t, err)
 
@@ -38,15 +48,17 @@ func Show(
 	}, result.Samples)
 	require.NoError(t, err)
 
-	service := embeds.New(embeds.Options{Store: store, Events: events.New(), Log: logging.Noop()})
+	service := embeds.New(embeds.Options{Store: store, Events: events.New(), Registry: registry, Log: logging.Noop()})
 
 	embed, err := service.Create(ctx, domain.Client{}, uuid.New(), domain.Embed{
 		Kind: kind, Title: "Embed", SourceID: connector.ID, Config: config, Enabled: true,
 	})
 	require.NoError(t, err)
 
-	view, err := service.View(ctx, embed.Token)
+	shown, err := service.View(ctx, embed.Token)
 	require.NoError(t, err)
+
+	view := Wire(shown)
 
 	raw, err := json.Marshal(view)
 	require.NoError(t, err)

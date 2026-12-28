@@ -33,11 +33,11 @@ type Store interface {
 // Service searches.
 type Service struct {
 	store    Store
-	registry *ports.ConnectorRegistry
+	registry *ports.PluginRegistry
 }
 
 // New returns a Service.
-func New(store Store, registry *ports.ConnectorRegistry) *Service {
+func New(store Store, registry *ports.PluginRegistry) *Service {
 	return &Service{store: store, registry: registry}
 }
 
@@ -161,12 +161,18 @@ func (s *Service) connected(ctx context.Context) ([]domain.SearchItem, error) {
 	)
 
 	for _, connector := range connectors {
+		// Without its plugin, there is still the page that says so.
+		manifest, ok := s.registry.Manifest(string(connector.Kind))
+		if !ok {
+			manifest = domain.PluginManifest{ID: string(connector.Kind)}
+		}
+
 		items = append(items, domain.SearchItem{
 			Kind:     domain.SearchConnector,
 			Title:    connector.Name,
 			Subtitle: "Connector for " + string(connector.Kind),
-			URL:      "/" + string(connector.Kind),
-			Keywords: []string{string(connector.Kind)},
+			URL:      manifest.Page(),
+			Keywords: []string{string(connector.Kind), manifest.Name},
 		})
 
 		if connector.Enabled {
@@ -187,32 +193,22 @@ func (s *Service) connected(ctx context.Context) ([]domain.SearchItem, error) {
 	for _, snapshot := range snapshots {
 		connector := known[snapshot.SourceID]
 
-		driver, ok := s.registry.Driver(connector.Kind)
+		plugin, ok := ports.Capable[ports.ConnectorPlugin](s.registry, string(connector.Kind), domain.CapabilitySearch)
 		if !ok {
 			continue
 		}
 
-		for _, item := range driver.SearchItems(snapshot.Payload, connector) {
-			item.Kind = cmp.Or(item.Kind, domain.SearchResource)
-			item.URL = safeURL(item.URL)
-			items = append(items, item)
-		}
+		connector.SealedSecret = ""
+
+		// One plugin that cannot make sense of what it read must not cost all other results.
+		_ = ports.Guarded(string(connector.Kind), func() {
+			for _, item := range plugin.SearchItems(snapshot.Payload, connector) {
+				item.Kind = cmp.Or(item.Kind, domain.SearchResource)
+				item.URL = domain.SafeLink(item.URL)
+				items = append(items, item)
+			}
+		})
 	}
 
 	return items, nil
-}
-
-// safeURL drops an address that is neither a page of the dashboard nor on the web: what a
-// connector says comes from another machine.
-func safeURL(raw string) string {
-	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsAny(raw, "\\\t\r\n") {
-		return raw
-	}
-
-	link, err := domain.NormalizeLink(raw)
-	if err != nil {
-		return ""
-	}
-
-	return link
 }

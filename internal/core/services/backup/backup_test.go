@@ -65,18 +65,18 @@ func newFixture(t *testing.T) *fixture {
 		return err
 	}))
 
-	registry, err := ports.NewConnectorRegistry(memstore.NewDriver(domain.ConnectorProxmox))
+	registry, err := ports.NewPluginRegistry(memstore.NewDriver("proxmox"))
 	require.NoError(t, err)
 
 	hub := events.New()
 	f := &fixture{
 		store: store, mail: settings, hub: hub, user: user,
 		bookmarks: bookmarks.New(bookmarks.Options{Store: store, Events: hub}),
-		widgets:   widgets.New(store, hub),
+		widgets:   widgets.New(store, registry, hub),
 		connectors: telemetry.NewConnectors(telemetry.Options{
 			Store: store, Vault: secrets, Registry: registry, Events: hub, Log: logging.Noop(),
 		}),
-		embeds: embeds.New(embeds.Options{Store: store, Events: hub, Log: logging.Noop()}),
+		embeds: embeds.New(embeds.Options{Store: store, Events: hub, Registry: registry, Log: logging.Noop()}),
 	}
 	f.Service = backup.New(backup.Options{
 		Store: store, Mail: settings, Bookmarks: f.bookmarks, Widgets: f.widgets, Connectors: f.connectors,
