@@ -5,6 +5,7 @@ Self-hosted homelab dashboard and embeddable telemetry hub written in Go and Typ
 - 12-column widget grid: drag widgets by their headers, resize them by their corners, or do both from the keyboard. Each widget is compact, standard or detailed, shows the sections you choose, and can be about one connector
 - Light and dark themes, two palettes, and an accent of any hue
 - Command palette (`Cmd+K` / `Ctrl+K`), and service bookmarks with HTTP/TCP health probes, as cards or as a status board with 24-hour uptime and days left on TLS certificates
+- Alerts to Telegram, email and signed webhooks, with a starter pack, hold times, grouping, quiet hours, mutes and a 7-day preview
 - Connectors for Proxmox VE (including guarded VM/LXC power actions), Tailscale, Grafana, and CLIProxyAPI (including guarded management actions)
 - Tokenized `/embed/<token>` iframes and `/badge/<token>.svg` shields with default field redaction and `frame-ancestors` CSP
 - Password auth with 6-digit email 2FA over SMTP (tested with Stalwart), trusted devices, optional Tailscale fast-path, recovery codes, and audit logs
@@ -79,16 +80,28 @@ docker compose -f deployments/docker-compose.yml --env-file .env --profile app \
   exec -T api /ark auth reset-password --email you@example.com --password-stdin < password.txt
 ```
 
-Settings -> Backup exports and imports non-secret configuration (mail host settings, bookmarks, widgets, connectors, embeds) as YAML. Passwords, API tokens, sessions, and embed tokens are never exported.
+Settings -> Backup exports and imports non-secret configuration (mail host settings, bookmarks, widgets, connectors, embeds, alert rules and channels) as YAML. Passwords, API tokens, bot tokens, webhook and heartbeat addresses, sessions, and embed tokens are never exported.
 
 ## Connectors
 
-Add and test connectors from their respective pages. Each kind of connector is a plugin: `internal/adapters/plugins/<id>` implements the interfaces of `internal/core/ports/plugin.go`, describes itself in a manifest, and is registered in `cmd/ark/serve.go`. The API, the settings forms, the navigation, widgets, embeds and badges go by that manifest (`GET /api/v1/plugins`), so a new plugin needs no other change. Raw telemetry snapshots are pruned after 7 days; hourly rollups are kept for 30 days.
+Add and test connectors from their respective pages. Each kind of connector is a plugin: `internal/adapters/plugins/<id>` implements the interfaces of `internal/core/ports/plugin.go`, describes itself in a manifest, and is registered in `cmd/ark/serve.go`. The API, the settings forms, the navigation, widgets, embeds and badges go by that manifest (`GET /api/v1/plugins`), so a new plugin needs no other change. Raw telemetry snapshots are pruned after 7 days; hourly rollups are kept for 30 days, and daily uptime for good.
 
 - Proxmox VE: create a `PVEAuditor` API token (`pveum user add ark@pve`, `pveum acl modify / --users ark@pve --roles PVEAuditor`, `pveum user token add ark@pve dashboard --privsep 0`). To enable VM/LXC power actions, opt in on the connector and grant `VM.PowerMgmt` on `/vms` (`pveum role add ArkPower --privs VM.PowerMgmt`, `pveum acl modify /vms --users ark@pve --roles PVEAuditor,ArkPower`). Roles on `/vms` replace those inherited from `/` rather than add to them, so in the Proxmox UI (Datacenter -> Permissions) add two entries for `/vms`, one with `ArkPower` and one with `PVEAuditor`: with `ArkPower` alone, the guests disappear from The Ark. Proxmox VE 9 also reports what a virtual machine takes up on its node, which is shown as `host` beside the guest's own memory; `host view` means that the guest reports none itself, for which it needs the ballooning device and its driver. Destructive `stop` and `shutdown` actions require typing the guest name and are logged to the audit log.
 - Tailscale: create an OAuth client with `devices:core:read` (recommended, non-expiring) or a 90-day API key.
 - Grafana: create a `Viewer` service account token. Supports firing/pending alerts, dashboard search in `Cmd+K`, and up to 12 Prometheus/Loki metric query cards rendered with `uPlot`.
 - CLIProxyAPI: enable `remote-management` in [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)'s `config.yaml` and enter the base URL (without `/v1`) and management secret key. The page shows quotas and balances, models, accounts, plugins, runtime settings and redacted logs. To enable, disable, verify or reset accounts, renew tokens and change runtime settings, opt in with "Allow management actions" on the connector. Every action is logged to the audit log.
+
+## Alerts
+
+Rules look at every snapshot in the transaction that stores it. A problem has to last (2 minutes and 2 samples by default) before it fires, and is looked at again 10 seconds after the first failure. What fires within 20 seconds goes out in one message. Turn on the starter pack under Alerts -> Rules, or use the bell on a bookmark, widget or connector; "Preview last 7 days" shows what a rule would have done.
+
+- Telegram: make a bot of its own with [@BotFather](https://t.me/BotFather), as only one program can read a bot's messages. Save its token and press "Link Telegram". The bot answers the linked private chat alone: `/status`, `/alerts`, `/mute 1h`, `/unmute`, and the mute buttons on alerts. It polls by default; webhook mode needs an `https://` `ARK_PUBLIC_URL`.
+- Email: goes through the server under Settings -> Mail.
+- Webhook: JSON with a stable `incident_id`. With a signing secret, `X-Ark-Signature-256` is `sha256=` and the hex HMAC-SHA256 of the body.
+
+During quiet hours, warnings wait for one summary at the end, while critical alerts go out at once. The heartbeat calls an address of your choice, such as a check on healthchecks.io, for as long as the database answers and polling runs, so that something else can raise the alarm when The Ark goes silent.
+
+HTTP probes of bookmarks can also check the status, body, a JSON value, a header and the latency. A channel is a plugin like a connector: `internal/adapters/plugins/alerts/<id>`.
 
 ## Embeds and badges
 

@@ -69,11 +69,13 @@ type Bookmark struct {
 	URL         string
 	Description string
 	// Icon is empty, a few letters or an emoji, or the address of a picture.
-	Icon      string
-	Probe     Probe
-	Position  int
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Icon  string
+	Probe Probe
+	// ProbeAssertions is what an HTTP probe expects of an answer.
+	ProbeAssertions ProbeAssertions
+	Position        int
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // BookmarkPlace is where a bookmark goes when they are put in another order.
@@ -109,6 +111,10 @@ func (b Bookmark) Normalize() (Bookmark, error) {
 	}
 
 	if b.Probe, err = b.Probe.normalize(b.URL); err != nil {
+		return Bookmark{}, err
+	}
+
+	if b.ProbeAssertions, err = b.ProbeAssertions.Normalize(); err != nil {
 		return Bookmark{}, err
 	}
 

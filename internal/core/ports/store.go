@@ -25,6 +25,7 @@ type Store interface {
 	WidgetStore
 	EmbedStore
 	TelemetryStore
+	AlertStore
 
 	// InTx runs fn in one transaction: all of what it stores is kept, or none of it if fn
 	// returns an error.
@@ -196,6 +197,17 @@ type TelemetryStore interface {
 	RollupMeans(
 		ctx context.Context, kind domain.SourceKind, ids []uuid.UUID, key string, since time.Time,
 	) (map[uuid.UUID]float64, error)
+
+	// SnapshotPage returns up to limit of a source's snapshots with their payloads, the oldest first: those
+	// that were recorded after a time, or at that time with a higher ID than afterID.
+	SnapshotPage(
+		ctx context.Context, kind domain.SourceKind, id uuid.UUID, after time.Time, afterID int64, limit int,
+	) ([]domain.Snapshot, error)
+
+	// AddToUptime counts one measurement on its day, in UTC.
+	AddToUptime(ctx context.Context, snapshot domain.Snapshot) error
+	// UptimeDays returns a source's days since the one that a time is on, the oldest first.
+	UptimeDays(ctx context.Context, kind domain.SourceKind, id uuid.UUID, since time.Time) ([]domain.UptimeDay, error)
 
 	// DeleteTelemetry removes everything measured of a source.
 	DeleteTelemetry(ctx context.Context, kind domain.SourceKind, id uuid.UUID) error

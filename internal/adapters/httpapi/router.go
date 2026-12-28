@@ -15,6 +15,7 @@ import (
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
 
 	"github.com/lein3000zzz/the-ark/internal/buildinfo"
+	"github.com/lein3000zzz/the-ark/internal/core/services/alerts"
 	"github.com/lein3000zzz/the-ark/internal/core/services/auth"
 	"github.com/lein3000zzz/the-ark/internal/core/services/backup"
 	"github.com/lein3000zzz/the-ark/internal/core/services/bookmarks"
@@ -48,6 +49,7 @@ type Options struct {
 	Connectors *telemetry.Connectors
 	Search     *search.Service
 	Updates    *updates.Service
+	Alerts     *alerts.Service
 
 	// Events is what the live stream passes on, and Streams what ends it at a shutdown.
 	Events  *events.Hub
@@ -143,6 +145,7 @@ func registerRoutes(mux *http.ServeMux, opts Options, log logging.Logger) huma.A
 	h.registerCLIProxy()
 	h.registerLive()
 	h.registerUpdates()
+	h.registerAlerts()
 
 	return api
 }

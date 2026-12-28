@@ -20,6 +20,7 @@ import (
 	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/proxmox"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
+	"github.com/lein3000zzz/the-ark/internal/core/services/alerts"
 	"github.com/lein3000zzz/the-ark/internal/core/services/auth"
 	"github.com/lein3000zzz/the-ark/internal/core/services/backup"
 	"github.com/lein3000zzz/the-ark/internal/core/services/bookmarks"
@@ -60,6 +61,7 @@ type app struct {
 	// releases and updater are what updates are about.
 	releases *releases
 	updater  *sidecar
+	alerts   *alerts.Service
 }
 
 // rehearsed is a plugin that reads what a test tells it to, and shows it to strangers as the real one
@@ -117,10 +119,15 @@ func newAppWith(
 	require.NoError(t, err)
 
 	hub, streams := events.New(), httpapi.NewEventStreams()
-	bookmarkService := bookmarks.New(bookmarks.Options{Store: store, Events: hub})
+	alertService := alerts.New(alerts.Options{
+		Store: store, Vault: secrets, Registry: registry, Events: hub, DB: pinger{err: pingErr}, Log: util.Logger, PublicURL: publicURL,
+	})
+	t.Cleanup(alertService.Close)
+
+	bookmarkService := bookmarks.New(bookmarks.Options{Store: store, Events: hub, Watcher: alertService})
 	widgetService := widgets.New(store, registry, hub)
 	connectors := telemetry.NewConnectors(telemetry.Options{
-		Store: store, Vault: secrets, Registry: registry, Events: hub, Log: util.Logger,
+		Store: store, Vault: secrets, Registry: registry, Events: hub, Watcher: alertService, Ark: alertService, Log: util.Logger,
 	})
 
 	t.Cleanup(connectors.Close)
@@ -139,7 +146,7 @@ func newAppWith(
 		Mail:   mail.New(store, settings, mailbox, publicURL),
 		Backup: backup.New(backup.Options{
 			Store: store, Mail: settings, Bookmarks: bookmarkService, Widgets: widgetService, Connectors: connectors,
-			Embeds: embedService, Installation: installation,
+			Embeds: embedService, Alerts: alertService, Installation: installation,
 		}),
 		Bookmarks:      bookmarkService,
 		Widgets:        widgetService,
@@ -147,6 +154,7 @@ func newAppWith(
 		Connectors:     connectors,
 		Search:         search.New(store, registry),
 		Updates:        updateService,
+		Alerts:         alertService,
 		Events:         hub,
 		Streams:        streams,
 		PublicURL:      publicURL,
@@ -158,7 +166,7 @@ func newAppWith(
 
 	return &app{
 		Handler: router, mail: mailbox, store: store, hub: hub, streams: streams, connectors: connectors,
-		releases: source, updater: updater,
+		releases: source, updater: updater, alerts: alertService,
 	}
 }
 
@@ -535,6 +543,9 @@ func TestOtherSitesAreRefused(t *testing.T) {
 // Every operation needs a session, apart from the few listed here. A new one that forgets
 // to ask for it fails this test.
 //
+// The webhook is for Telegram, which sends the token that it was given for one channel. Without that,
+// there is nothing there, which alerts_test.go looks at.
+//
 // The last four are for strangers who were given an embed's token, which stands in for a
 // session. They say nothing without one that is right, which embeds_test.go looks at, and what
 // they say with it went through the sanitizer of internal/core/services/embeds.
@@ -548,6 +559,8 @@ func TestEverythingElseNeedsASession(t *testing.T) {
 		"POST /api/v1/auth/login":      true,
 		"POST /api/v1/auth/verify-2fa": true,
 		"POST /api/v1/auth/resend-2fa": true,
+
+		"POST /api/v1/webhooks/telegram/{id}": true,
 
 		"GET /api/v1/public/embeds/{token}":        true,
 		"GET /api/v1/public/embeds/{token}/events": true,
@@ -596,7 +609,7 @@ func TestEverythingElseNeedsASession(t *testing.T) {
 		}
 	}
 
-	assert.Greater(t, protected, 54)
+	assert.Greater(t, protected, 78)
 
 	for path, method := range map[string]string{
 		"/plugins": "get", "/plugins/{id}": "get", "/connectors/{id}/view": "get",
@@ -613,6 +626,18 @@ func TestEverythingElseNeedsASession(t *testing.T) {
 	for _, name := range []string{"post /action", "get /logs", "get /error-logs", "get /error-logs/{name}"} {
 		method, path, _ := strings.Cut(name, " ")
 		assert.Contains(t, document.Paths["/api/v1/connectors/{id}/cliproxy"+path], method, "and what looks after a proxy")
+	}
+
+	for _, name := range []string{
+		"get /channels", "post /channels", "put /channels/{id}", "delete /channels/{id}", "post /channels/{id}/test",
+		"post /channels/{id}/telegram/link", "post /channels/{id}/telegram/unlink",
+		"get /rules", "post /rules", "put /rules/{id}", "delete /rules/{id}", "post /rules/preview", "post /rules/{id}/test",
+		"post /rules/{id}/mute", "delete /rules/{id}/mute", "get /starter-pack", "post /starter-pack",
+		"get /incidents", "get /mutes", "post /mutes", "delete /mutes/{id}", "get /settings", "put /settings",
+		"post /heartbeat/test", "get /signals",
+	} {
+		method, path, _ := strings.Cut(name, " ")
+		assert.Contains(t, document.Paths["/api/v1/alerts"+path], method, "and the alerts")
 	}
 
 	assert.Empty(t, a.updater.asked)

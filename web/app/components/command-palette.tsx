@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { attempt } from '~/api/attempt'
 import { createBrowserClient, type SearchHit } from '~/api/client'
 import { useModal } from '~/components/dialog'
+import { NEW_ALERT } from '~/lib/alert-link'
 import { useAppearance } from '~/lib/appearance-context'
 import { filterCommands, fits, kindLabel, type Command } from '~/lib/commands'
 import { toggledLayoutPath } from '~/lib/edit-layout'
@@ -206,6 +207,7 @@ function useCommands(signOut: () => Promise<void>) {
   })
   const pages = [
     page('/', 'Overview', 'Page', 'home dashboard widgets'),
+    page('/alerts', 'Alerts', 'Page', 'incidents rules channels notifications mute quiet hours'),
     ...navEntries(plugins).map(({ path, title, summary }) => page(path, title, 'Page', summary)),
     page('/settings', 'Settings', 'Page', 'go to security password sessions devices'),
     page('/settings?tab=mail', 'Mail settings', 'Page', 'smtp codes'),
@@ -214,6 +216,13 @@ function useCommands(signOut: () => Promise<void>) {
     page('/settings?tab=backup', 'Backup', 'Page', 'settings export import yaml'),
   ]
   const actions: Entry[] = [
+    {
+      id: 'add-alert',
+      title: 'Add alert rule',
+      hint: 'Alerts',
+      keywords: 'new create notify notification',
+      run: () => void navigate(NEW_ALERT),
+    },
     {
       id: 'theme',
       title: 'Toggle light or dark',

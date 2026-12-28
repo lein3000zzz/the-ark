@@ -48,13 +48,16 @@ func newMail(store ports.Store, secrets ports.Vault, log logging.Logger) (*mail.
 	return settings, mailer.New(settings, log)
 }
 
-func newAuth(cfg config.Config, store ports.Store, sender ports.Mailer, log logging.Logger) (*auth.Service, error) {
+// newAuth returns the service for accounts. ark hears of who signs in, and may be nil.
+func newAuth(
+	cfg config.Config, store ports.Store, sender ports.Mailer, ark ports.ArkEventSink, log logging.Logger,
+) (*auth.Service, error) {
 	key, err := vault.DeriveKey(cfg.SecretKey.Reveal(), codeKeyInfo)
 	if err != nil {
 		return nil, err
 	}
 
-	return auth.New(auth.Options{Store: store, Mailer: sender, Log: log, CodeKey: key})
+	return auth.New(auth.Options{Store: store, Mailer: sender, Ark: ark, Log: log, CodeKey: key})
 }
 
 func runAuth(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -194,7 +197,7 @@ func withAuth(ctx context.Context, fn func(*auth.Service) error) error {
 	log := logging.Noop()
 	_, sender := newMail(db.Store(), secrets, log)
 
-	service, err := newAuth(cfg, db.Store(), sender, log)
+	service, err := newAuth(cfg, db.Store(), sender, nil, log)
 	if err != nil {
 		return err
 	}

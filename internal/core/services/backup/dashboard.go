@@ -21,6 +21,8 @@ type bookmarkEntry struct {
 	Description string        `yaml:"description,omitempty"`
 	Icon        string        `yaml:"icon,omitempty"`
 	Probe       *probeSection `yaml:"probe,omitempty"`
+	// Assertions is what the probe expects of an answer. It is left out if that is nothing.
+	Assertions *assertionSection `yaml:"assertions,omitempty"`
 }
 
 type probeSection struct {
@@ -28,6 +30,18 @@ type probeSection struct {
 	Target        string `yaml:"target,omitempty"`
 	IntervalSec   int    `yaml:"interval_sec,omitempty"`
 	TLSSkipVerify bool   `yaml:"tls_skip_verify,omitempty"`
+}
+
+type assertionSection struct {
+	ExpectedStatuses []int  `yaml:"expected_statuses,omitempty,flow"`
+	BodyContains     string `yaml:"body_contains,omitempty"`
+	BodyNotContains  string `yaml:"body_not_contains,omitempty"`
+	JSONPath         string `yaml:"json_path,omitempty"`
+	JSONOp           string `yaml:"json_op,omitempty"`
+	JSONValue        string `yaml:"json_value,omitempty"`
+	HeaderName       string `yaml:"header_name,omitempty"`
+	HeaderContains   string `yaml:"header_contains,omitempty"`
+	MaxLatencyMS     *int   `yaml:"max_latency_ms,omitempty"`
 }
 
 type widgetEntry struct {
@@ -79,7 +93,7 @@ type embedSection struct {
 	Fields map[string]any `yaml:"fields,omitempty"`
 }
 
-// addDashboard puts the bookmarks, widgets, connectors and embeds into the file. A section with
+// addDashboard puts the bookmarks, widgets, connectors, embeds and alerts into the file. A section with
 // nothing in it is left out, so that the file does not empty that part of another installation.
 func (s *Service) addDashboard(ctx context.Context, doc *document) error {
 	bookmarks, err := s.store.Bookmarks(ctx)
@@ -101,6 +115,7 @@ func (s *Service) addDashboard(ctx context.Context, doc *document) error {
 				IntervalSec:   bookmark.Probe.IntervalSec,
 				TLSSkipVerify: bookmark.Probe.TLSSkipVerify,
 			},
+			Assertions: fromAssertions(bookmark.ProbeAssertions),
 		})
 	}
 
@@ -149,7 +164,11 @@ func (s *Service) addDashboard(ctx context.Context, doc *document) error {
 		})
 	}
 
-	return s.addEmbeds(ctx, doc)
+	if err := s.addEmbeds(ctx, doc); err != nil {
+		return err
+	}
+
+	return s.addAlerts(ctx, doc)
 }
 
 func (s *Service) addEmbeds(ctx context.Context, doc *document) error {
@@ -183,6 +202,24 @@ func (s *Service) addEmbeds(ctx context.Context, doc *document) error {
 	return nil
 }
 
+func fromAssertions(assertions domain.ProbeAssertions) *assertionSection {
+	if assertions.IsZero() {
+		return nil
+	}
+
+	return &assertionSection{
+		ExpectedStatuses: assertions.ExpectedStatuses,
+		BodyContains:     assertions.BodyContains,
+		BodyNotContains:  assertions.BodyNotContains,
+		JSONPath:         assertions.JSONPath,
+		JSONOp:           string(assertions.JSONOp),
+		JSONValue:        assertions.JSONValue,
+		HeaderName:       assertions.HeaderName,
+		HeaderContains:   assertions.HeaderContains,
+		MaxLatencyMS:     assertions.MaxLatencyMS,
+	}
+}
+
 func toBookmarks(entries []bookmarkEntry) ([]domain.Bookmark, error) {
 	bookmarks := make([]domain.Bookmark, len(entries))
 
@@ -207,6 +244,20 @@ func toBookmarks(entries []bookmarkEntry) ([]domain.Bookmark, error) {
 				Target:        entry.Probe.Target,
 				IntervalSec:   entry.Probe.IntervalSec,
 				TLSSkipVerify: entry.Probe.TLSSkipVerify,
+			}
+		}
+
+		if entry.Assertions != nil {
+			bookmarks[i].ProbeAssertions = domain.ProbeAssertions{
+				ExpectedStatuses: entry.Assertions.ExpectedStatuses,
+				BodyContains:     entry.Assertions.BodyContains,
+				BodyNotContains:  entry.Assertions.BodyNotContains,
+				JSONPath:         entry.Assertions.JSONPath,
+				JSONOp:           domain.JSONOp(entry.Assertions.JSONOp),
+				JSONValue:        entry.Assertions.JSONValue,
+				HeaderName:       entry.Assertions.HeaderName,
+				HeaderContains:   entry.Assertions.HeaderContains,
+				MaxLatencyMS:     entry.Assertions.MaxLatencyMS,
 			}
 		}
 	}

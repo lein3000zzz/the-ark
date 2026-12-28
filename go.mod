@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
+	github.com/go-telegram/bot v1.33.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/lein3000zzz/the-watchers v0.0.0

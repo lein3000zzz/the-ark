@@ -104,6 +104,7 @@ func (s *Service) Login(ctx context.Context, client domain.Client, credentials C
 		result.Challenge.MailSent = result.Challenge.MailProblem == MailProblemNone
 	} else {
 		s.signedIn(client, user)
+		s.tell(ctx, domain.ArkNewSignIn, "New sign-in to The Ark", client)
 	}
 
 	s.purgeExpired(ctx)
@@ -341,9 +342,36 @@ func (s *Service) VerifyCode(
 	}
 
 	s.signedIn(client, user)
+	s.tell(ctx, domain.ArkNewSignIn, "New sign-in to The Ark", client)
+
+	if result.Device != nil {
+		s.tell(ctx, domain.ArkNewDevice, "A device can now sign in to The Ark without a code", client)
+	}
+
 	s.purgeExpired(ctx)
 
 	return result, nil
+}
+
+// tell passes on what happened, after it was stored. It does not say whose account it was: whoever gets
+// this knows.
+func (s *Service) tell(ctx context.Context, kind, summary string, client domain.Client) {
+	if s.ark == nil {
+		return
+	}
+
+	way := "from the local network"
+
+	switch {
+	case client.ViaCloudflare, client.ViaTunnelProxy:
+		way = "from the internet"
+	case client.OnTailnet():
+		way = "from the tailnet"
+	}
+
+	s.ark.Raise(ctx, domain.ArkEvent{
+		Kind: kind, Summary: summary, Detail: fmt.Sprintf("%s, %s (%s)", DescribeAgent(client.UserAgent), way, client.IP), At: s.now(),
+	})
 }
 
 func (s *Service) wrongCode(ctx context.Context, client domain.Client, challenge domain.Challenge) error {

@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,7 +46,14 @@ type Result struct {
 	TLSExpiresAt *time.Time
 	// Reason says why the status is not ok.
 	Reason string
+	// AssertionsPassed says whether the answer was as expected, or is nil when nothing is expected of it.
+	AssertionsPassed *bool
+	// AssertionError says what was not as expected.
+	AssertionError string
 }
+
+// stayKey marks the context of a request whose first answer counts, also if it leads elsewhere.
+type stayKey struct{}
 
 // Prober finds out whether a service answers.
 type Prober struct {
@@ -52,6 +61,7 @@ type Prober struct {
 	lenient *http.Client
 	dialer  *net.Dialer
 	timeout time.Duration
+	drain   time.Duration
 }
 
 // NewProber returns a Prober.
@@ -68,7 +78,11 @@ func NewProber() *Prober {
 				DisableKeepAlives: true,
 				ForceAttemptHTTP2: true,
 			},
-			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+			CheckRedirect: func(next *http.Request, via []*http.Request) error {
+				if next.Context().Value(stayKey{}) != nil {
+					return http.ErrUseLastResponse
+				}
+
 				if len(via) > maxRedirects {
 					return errRedirects
 				}
@@ -84,6 +98,7 @@ func NewProber() *Prober {
 		lenient: client(&tls.Config{InsecureSkipVerify: true}),
 		dialer:  dialer,
 		timeout: probeTimeout,
+		drain:   drainTimeout,
 	}
 }
 
@@ -102,7 +117,7 @@ func (p *Prober) Probe(ctx context.Context, bookmark domain.Bookmark) Result {
 		return p.tcp(ctx, address)
 	}
 
-	return p.http(ctx, address, bookmark.Probe.TLSSkipVerify)
+	return p.http(ctx, address, bookmark)
 }
 
 func (p *Prober) tcp(ctx context.Context, address string) Result {
@@ -157,18 +172,28 @@ func (c *firstCertificate) expiry() *time.Time {
 	return c.ends
 }
 
-func (p *Prober) http(ctx context.Context, address string, skipVerify bool) Result {
+func (p *Prober) http(ctx context.Context, address string, bookmark domain.Bookmark) Result {
+	if bookmark.ProbeAssertions.Stays() {
+		ctx = context.WithValue(ctx, stayKey{}, true)
+	}
+
 	certificate := &firstCertificate{}
 	result := p.get(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		TLSHandshakeDone: certificate.saw,
-	}), address, skipVerify)
+	}), address, bookmark.Probe.TLSSkipVerify, bookmark.ProbeAssertions)
 	// Also when nothing came after the handshake.
 	result.TLSExpiresAt = certificate.expiry()
+
+	// Without a whole answer, it is not the expected one either.
+	if !bookmark.ProbeAssertions.IsZero() {
+		passed := result.Status == domain.StatusOK
+		result.AssertionsPassed, result.AssertionError = &passed, result.Reason
+	}
 
 	return result
 }
 
-func (p *Prober) get(ctx context.Context, address string, skipVerify bool) Result {
+func (p *Prober) get(ctx context.Context, address string, skipVerify bool, want domain.ProbeAssertions) Result {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -191,23 +216,34 @@ func (p *Prober) get(ctx context.Context, address string, skipVerify bool) Resul
 		return failed(err)
 	}
 
+	defer func() { _ = response.Body.Close() }()
+
 	latency := milliseconds(time.Since(start))
-
-	// A page that never ends must not hold the probe up.
-	stop := time.AfterFunc(drainTimeout, cancel)
-	defer stop.Stop()
-
-	_, _ = io.CopyN(io.Discard, response.Body, maxDrain)
-	_ = response.Body.Close()
-
 	result := Result{Status: domain.StatusOK, LatencyMS: &latency, HTTPStatus: response.StatusCode}
+	got := answer{status: response.StatusCode, latencyMS: latency, header: response.Header}
 
-	if response.StatusCode >= http.StatusBadRequest {
-		result.Status = domain.StatusDegraded
-		result.Reason = fmt.Sprintf("answered %d %s", response.StatusCode, http.StatusText(response.StatusCode))
+	if want.NeedsBody() {
+		if got.body, got.tooLong, err = readBody(response.Body); err != nil {
+			result.Status, result.Reason = domain.StatusError, brokeOff(err)
+
+			return result
+		}
+	} else {
+		// A page that never ends must not hold the probe up.
+		stop := time.AfterFunc(p.drain, cancel)
+		defer stop.Stop()
+
+		_, _ = io.CopyN(io.Discard, response.Body, maxDrain)
 	}
 
-	if response.StatusCode >= http.StatusInternalServerError {
+	failures := unexpected(got, want)
+	if len(failures) == 0 {
+		return result
+	}
+
+	result.Status, result.Reason = domain.StatusDegraded, domain.CleanReason(strings.Join(failures, "; "))
+
+	if response.StatusCode >= http.StatusInternalServerError && !slices.Contains(want.ExpectedStatuses, response.StatusCode) {
 		result.Status = domain.StatusError
 	}
 
@@ -222,13 +258,26 @@ func failed(err error) Result {
 	}
 
 	reason := err.Error()
-
-	var timeout net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
+	if timedOut(err) {
 		reason = "no answer in time"
 	}
 
 	return Result{Status: domain.StatusError, Reason: domain.CleanReason(reason)}
+}
+
+// brokeOff says why there was only a part of an answer.
+func brokeOff(err error) string {
+	if timedOut(err) {
+		return "the answer did not end in time"
+	}
+
+	return domain.CleanReason("the answer broke off: " + err.Error())
+}
+
+func timedOut(err error) bool {
+	var timeout net.Error
+
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout())
 }
 
 // milliseconds rounds up, as an answer always takes some time.

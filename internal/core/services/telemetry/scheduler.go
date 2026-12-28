@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -74,6 +75,13 @@ type Scheduler struct {
 	total    metrics.Counter
 	duration metrics.Histogram
 	spread   time.Duration
+	// beat is when the loop of Run last came around, in Unix nanoseconds.
+	beat atomic.Int64
+}
+
+// Beating says whether Run does what it should: its loop comes around at least once per reload.
+func (s *Scheduler) Beating() bool {
+	return time.Since(time.Unix(0, s.beat.Load())) < 3*reloadInterval
 }
 
 // NewScheduler returns a Scheduler, which does nothing before Run.
@@ -148,6 +156,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 	s.load(ctx, current)
 
 	for {
+		s.beat.Store(time.Now().UnixNano())
 		s.start(ctx, current, finished)
 		wake.Reset(current.wait())
 
@@ -163,7 +172,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 			case domain.EventBookmarkChanged, domain.EventConnectorChanged, domain.EventResync:
 				s.load(ctx, current)
 			case domain.EventBookmarkProbe, domain.EventConnectorSnapshot, domain.EventWidgetChanged,
-				domain.EventEmbedChanged, domain.EventUpdateChanged:
+				domain.EventEmbedChanged, domain.EventUpdateChanged, domain.EventAlertChanged:
 			}
 		case <-reload.C:
 			s.load(ctx, current)

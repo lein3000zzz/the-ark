@@ -55,23 +55,23 @@ func parseSecret(raw json.RawMessage) (json.RawMessage, error) {
 	return nil, nil
 }
 
-// refuseCredentials keeps a credential out of the config, where it would be stored, shown and
+// RefuseCredentials keeps a credential out of the config, where it would be stored, shown and
 // exported in the clear. Drivers check their fields themselves; this is for one that forgets.
-func refuseCredentials(config any) error {
+func RefuseCredentials(config any) error {
 	switch config := config.(type) {
 	case map[string]any:
 		for key, value := range config {
 			if isCredential(key) {
-				return domain.Invalid("%q belongs in the connector's secret, not in its config", key)
+				return domain.Invalid("%q belongs in the secret, not in its config", key)
 			}
 
-			if err := refuseCredentials(value); err != nil {
+			if err := RefuseCredentials(value); err != nil {
 				return err
 			}
 		}
 	case []any:
 		for _, value := range config {
-			if err := refuseCredentials(value); err != nil {
+			if err := RefuseCredentials(value); err != nil {
 				return err
 			}
 		}
@@ -113,8 +113,8 @@ func credentialsIn(secret json.RawMessage, manifest domain.PluginManifest) json.
 	return raw
 }
 
-// hideSecret takes the credentials out of a message, as errors quote addresses and answers.
-func hideSecret(text string, secret json.RawMessage) string {
+// HideSecret takes the credentials out of a message, as errors quote addresses and answers.
+func HideSecret(text string, secret json.RawMessage) string {
 	var fields any
 	if err := json.Unmarshal(secret, &fields); err != nil {
 		return text

@@ -47,7 +47,9 @@ const (
 type Options struct {
 	Store  ports.Store
 	Mailer ports.Mailer
-	Log    logging.Logger
+	// Ark hears of who signs in. There may be nobody.
+	Ark ports.ArkEventSink
+	Log logging.Logger
 	// CodeKey is a secret of its own, for the hashes of codes.
 	CodeKey []byte
 	// HashCost is DefaultHashCost unless set.
@@ -60,6 +62,7 @@ type Options struct {
 type Service struct {
 	store     ports.Store
 	mailer    ports.Mailer
+	ark       ports.ArkEventSink
 	log       logging.Logger
 	now       func() time.Time
 	passwords *passwords
@@ -96,6 +99,7 @@ func New(opts Options) (*Service, error) {
 	return &Service{
 		store:           opts.Store,
 		mailer:          opts.Mailer,
+		ark:             opts.Ark,
 		log:             opts.Log.With("component", "auth"),
 		now:             opts.Now,
 		passwords:       hasher,

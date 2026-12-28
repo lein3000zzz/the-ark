@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -139,6 +141,11 @@ func (s *Connectors) Execute(
 		On(domain.TargetConnector, id.String()).
 		With(attempt.details(id, err)))
 
+	// One that was refused did nothing, and one that only reads again is no news.
+	if s.ark != nil && attempt.sent && !attempt.about.Harmless {
+		s.ark.Raise(ctx, attempt.event(s.now(), err))
+	}
+
 	if err != nil {
 		return domain.PluginActionResult{}, err
 	}
@@ -232,7 +239,7 @@ func (s *Connectors) execute(ctx context.Context, attempt *attempt) error {
 		result, err := attempt.executor.ExecuteAction(ctx, request)
 		refused = refusal(err, secret)
 
-		result.Message = domain.CleanReason(hideSecret(result.Message, secret))
+		result.Message = domain.CleanReason(HideSecret(result.Message, secret))
 		credentials := credentialsIn(secret, attempt.manifest)
 		attempt.about.Details = cleanDetails(attempt.about.Details, credentials)
 		result.Details, result.Data = cleanDetails(result.Details, credentials), cleanData(result.Data, credentials)
@@ -288,7 +295,7 @@ func refusal(err error, secret json.RawMessage) error {
 
 	switch {
 	case errors.As(err, &invalid):
-		return domain.Invalid("%s", domain.CleanReason(hideSecret(invalid.Reason, secret)))
+		return domain.Invalid("%s", domain.CleanReason(HideSecret(invalid.Reason, secret)))
 	case errors.Is(err, domain.ErrNotRead):
 		return domain.ErrNotRead
 	default:
@@ -305,7 +312,7 @@ func cleanDetails(details map[string]any, secret json.RawMessage) map[string]any
 
 	var clean map[string]any
 	// Whatever comes out of this is no object only if nothing went in.
-	_ = json.Unmarshal(domain.MapTexts(raw, func(text string) string { return domain.CleanReason(hideSecret(text, secret)) }), &clean)
+	_ = json.Unmarshal(domain.MapTexts(raw, func(text string) string { return domain.CleanReason(HideSecret(text, secret)) }), &clean)
 
 	return clean
 }
@@ -322,7 +329,22 @@ func cleanData(data, secret json.RawMessage) json.RawMessage {
 		return json.RawMessage("{}")
 	}
 
-	return domain.MapTexts(clean, func(text string) string { return hideSecret(text, secret) })
+	return domain.MapTexts(clean, func(text string) string { return HideSecret(text, secret) })
+}
+
+// event is what there is to tell of an action that was tried.
+func (a *attempt) event(at time.Time, err error) domain.ArkEvent {
+	event := domain.ArkEvent{
+		Kind: domain.ArkActionExecuted, At: at,
+		Summary: fmt.Sprintf("%s on %s", a.spec.Label, a.connector.Name), Detail: a.result.Message,
+	}
+
+	if err != nil {
+		event.Summary += " failed"
+		event.Detail = reasonOf(err)
+	}
+
+	return event
 }
 
 func (a *attempt) details(id uuid.UUID, err error) map[string]any {

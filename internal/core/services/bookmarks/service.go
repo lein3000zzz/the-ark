@@ -26,16 +26,19 @@ const (
 type Options struct {
 	Store  ports.Store
 	Events ports.EventPublisher
+	// Watcher hears of every probe. It may be nil.
+	Watcher ports.SnapshotWatcher
 	// Now is time.Now unless set.
 	Now func() time.Time
 }
 
 // Service looks after the bookmarks.
 type Service struct {
-	store  ports.Store
-	events ports.EventPublisher
-	prober *Prober
-	now    func() time.Time
+	store   ports.Store
+	events  ports.EventPublisher
+	watcher ports.SnapshotWatcher
+	prober  *Prober
+	now     func() time.Time
 }
 
 // New returns a Service.
@@ -44,7 +47,7 @@ func New(opts Options) *Service {
 		opts.Now = time.Now
 	}
 
-	return &Service{store: opts.Store, events: opts.Events, prober: NewProber(), now: opts.Now}
+	return &Service{store: opts.Store, events: opts.Events, watcher: opts.Watcher, prober: NewProber(), now: opts.Now}
 }
 
 // Entry is a bookmark and how its service has been doing.
@@ -66,6 +69,9 @@ type report struct {
 	HTTPStatus   int        `json:"http_status,omitempty"`
 	TLSExpiresAt *time.Time `json:"tls_expires_at,omitempty"`
 	Reason       string     `json:"reason,omitempty"`
+	// AssertionsPassed is missing when nothing was expected of the answer.
+	AssertionsPassed *bool  `json:"assertions_passed,omitempty"`
+	AssertionError   string `json:"assertion_error,omitempty"`
 }
 
 // ResultOf reads a snapshot of a bookmark.
@@ -81,6 +87,9 @@ func ResultOf(snapshot domain.Snapshot) Result {
 		HTTPStatus:   cmp.Or(details.StatusCode, details.HTTPStatus),
 		TLSExpiresAt: details.TLSExpiresAt,
 		Reason:       details.Reason,
+
+		AssertionsPassed: details.AssertionsPassed,
+		AssertionError:   details.AssertionError,
 	}
 }
 
@@ -215,6 +224,22 @@ func (s *Service) Create(
 func (s *Service) Update(
 	ctx context.Context, client domain.Client, actor uuid.UUID, bookmark domain.Bookmark,
 ) (Entry, error) {
+	return s.update(ctx, client, actor, bookmark, false)
+}
+
+// UpdateKeepingAssertions is Update for someone who does not say what the probe expects: that stays as
+// it is saved, whatever the bookmark has.
+func (s *Service) UpdateKeepingAssertions(
+	ctx context.Context, client domain.Client, actor uuid.UUID, bookmark domain.Bookmark,
+) (Entry, error) {
+	bookmark.ProbeAssertions = domain.ProbeAssertions{}
+
+	return s.update(ctx, client, actor, bookmark, true)
+}
+
+func (s *Service) update(
+	ctx context.Context, client domain.Client, actor uuid.UUID, bookmark domain.Bookmark, keepAssertions bool,
+) (Entry, error) {
 	bookmark, err := bookmark.Normalize()
 	if err != nil {
 		return Entry{}, err
@@ -223,6 +248,15 @@ func (s *Service) Update(
 	err = s.store.InTx(ctx, func(tx ports.Store) error {
 		if err := tx.LockBookmarks(ctx); err != nil {
 			return fmt.Errorf("lock bookmarks: %w", err)
+		}
+
+		if keepAssertions {
+			saved, err := tx.LockBookmark(ctx, bookmark.ID)
+			if err != nil {
+				return fmt.Errorf("read bookmark: %w", err)
+			}
+
+			bookmark.ProbeAssertions = saved.ProbeAssertions
 		}
 
 		if bookmark, err = tx.UpdateBookmark(ctx, bookmark); err != nil {
@@ -247,6 +281,8 @@ func (s *Service) Update(
 
 // Delete removes a bookmark and its probes.
 func (s *Service) Delete(ctx context.Context, client domain.Client, actor, id uuid.UUID) error {
+	var committed func()
+
 	err := s.store.InTx(ctx, func(tx ports.Store) error {
 		if err := tx.LockBookmarks(ctx); err != nil {
 			return fmt.Errorf("lock bookmarks: %w", err)
@@ -257,7 +293,7 @@ func (s *Service) Delete(ctx context.Context, client domain.Client, actor, id uu
 			return fmt.Errorf("read bookmark: %w", err)
 		}
 
-		if err := remove(ctx, tx, id); err != nil {
+		if committed, err = s.remove(ctx, tx, id); err != nil {
 			return err
 		}
 
@@ -267,21 +303,33 @@ func (s *Service) Delete(ctx context.Context, client domain.Client, actor, id uu
 		return err
 	}
 
+	if committed != nil {
+		committed()
+	}
+
 	s.changed(domain.ActionDeleted, id)
 
 	return nil
 }
 
-func remove(ctx context.Context, tx ports.Store, id uuid.UUID) error {
+// remove deletes a bookmark that is locked, and all that is known of it. What it returns is to be called
+// once that is committed, and may be nil.
+func (s *Service) remove(ctx context.Context, tx ports.Store, id uuid.UUID) (committed func(), err error) {
+	if s.watcher != nil {
+		if committed, err = s.watcher.Forget(ctx, tx, domain.SourceBookmark, id); err != nil {
+			return nil, fmt.Errorf("forget alerts: %w", err)
+		}
+	}
+
 	if err := tx.DeleteBookmark(ctx, id); err != nil {
-		return fmt.Errorf("delete bookmark: %w", err)
+		return nil, fmt.Errorf("delete bookmark: %w", err)
 	}
 
 	if err := tx.DeleteTelemetry(ctx, domain.SourceBookmark, id); err != nil {
-		return fmt.Errorf("delete probes: %w", err)
+		return nil, fmt.Errorf("delete probes: %w", err)
 	}
 
-	return nil
+	return committed, nil
 }
 
 // Reorder puts the bookmarks in another order and into other groups, all of them or none.
@@ -380,12 +428,30 @@ func (s *Service) Replace(ctx context.Context, tx ports.Store, bookmarks []domai
 		}
 	}
 
+	return s.removeOthers(ctx, tx, here)
+}
+
+// removeOthers deletes the bookmarks that a file did not have.
+func (s *Service) removeOthers(ctx context.Context, tx ports.Store, here map[uuid.UUID]bool) error {
+	var gone []uuid.UUID
+
 	for id, kept := range here {
 		if kept {
 			continue
 		}
 
-		if err := remove(ctx, tx, id); err != nil {
+		// All of them before the first is forgotten: a probe that is being stored has its bookmark and
+		// waits for the alerts, so whoever has the alerts must not wait for a bookmark.
+		if _, err := tx.LockBookmark(ctx, id); err != nil {
+			return fmt.Errorf("read bookmark: %w", err)
+		}
+
+		gone = append(gone, id)
+	}
+
+	for _, id := range gone {
+		// What there would be to do afterwards is left out, as Imported tells everyone to look again.
+		if _, err := s.remove(ctx, tx, id); err != nil {
 			return err
 		}
 	}
@@ -453,10 +519,12 @@ func (s *Service) probe(ctx context.Context, id uuid.UUID) (domain.Snapshot, err
 	return s.record(ctx, bookmark, result)
 }
 
-// record stores a result, unless the bookmark now leads somewhere else than what was probed.
+// record stores a result, unless the bookmark now leads somewhere else than what was probed, or
+// something else is expected there.
 func (s *Service) record(ctx context.Context, probed domain.Bookmark, result Result) (domain.Snapshot, error) {
 	payload, err := json.Marshal(report{
 		StatusCode: result.HTTPStatus, TLSExpiresAt: result.TLSExpiresAt, Reason: result.Reason,
+		AssertionsPassed: result.AssertionsPassed, AssertionError: result.AssertionError,
 	})
 	if err != nil {
 		return domain.Snapshot{}, fmt.Errorf("encode probe: %w", err)
@@ -474,22 +542,30 @@ func (s *Service) record(ctx context.Context, probed domain.Bookmark, result Res
 		RecordedAt: s.now().UTC(),
 	}
 
+	var committed func()
+
 	err = s.store.InTx(ctx, func(tx ports.Store) error {
 		bookmark, err := tx.LockBookmark(ctx, probed.ID)
 		if err != nil {
 			return fmt.Errorf("read bookmark: %w", err)
 		}
 
-		if bookmark.URL != probed.URL || bookmark.Probe != probed.Probe {
+		if bookmark.URL != probed.URL || bookmark.Probe != probed.Probe ||
+			!bookmark.ProbeAssertions.Equal(probed.ProbeAssertions) {
 			return fmt.Errorf("store probe: %w", domain.ErrChanged)
 		}
 
-		snapshot, err = telemetry.Record(ctx, tx, snapshot, nil)
+		seen := domain.Observation{Reason: result.Reason, Bookmark: &bookmark}
+		snapshot, err = telemetry.Record(ctx, tx, snapshot, nil, telemetry.Watch(s.watcher, tx, seen, &committed))
 
 		return err
 	})
 	if err != nil {
 		return domain.Snapshot{}, err
+	}
+
+	if committed != nil {
+		committed()
 	}
 
 	event := domain.Event{Kind: domain.EventBookmarkProbe, Snapshot: &snapshot, Reason: result.Reason}
@@ -520,12 +596,18 @@ func (s *Service) Targets(ctx context.Context) ([]telemetry.Target, error) {
 			continue
 		}
 
+		// As JSON, which has the value of a pointer in it rather than where that is.
+		assertions, err := json.Marshal(bookmark.ProbeAssertions)
+		if err != nil {
+			return nil, fmt.Errorf("encode assertions: %w", err)
+		}
+
 		targets = append(targets, telemetry.Target{
 			ID:       bookmark.ID,
 			Source:   string(domain.SourceBookmark),
 			Interval: time.Duration(bookmark.Probe.IntervalSec) * time.Second,
 			// Another title is no reason to probe again.
-			Version: fmt.Sprintf("%s %+v", bookmark.URL, bookmark.Probe),
+			Version: fmt.Sprintf("%s %+v %s", bookmark.URL, bookmark.Probe, assertions),
 		})
 	}
 

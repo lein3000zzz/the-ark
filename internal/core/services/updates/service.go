@@ -35,7 +35,9 @@ type Options struct {
 	Updater  ports.Updater
 	Mailer   ports.Mailer
 	Events   ports.EventPublisher
-	Log      logging.Logger
+	// Ark hears of new releases, and of updates that fail. There may be nobody.
+	Ark ports.ArkEventSink
+	Log logging.Logger
 
 	Installation domain.Installation
 	// Interval is how often to look for a release, or 0 for only when asked.
@@ -49,6 +51,7 @@ type Service struct {
 	updater  ports.Updater
 	mailer   ports.Mailer
 	events   ports.EventPublisher
+	ark      ports.ArkEventSink
 	log      logging.Logger
 
 	current   string
@@ -76,6 +79,7 @@ func New(opts Options) *Service {
 		updater:   opts.Updater,
 		mailer:    opts.Mailer,
 		events:    opts.Events,
+		ark:       opts.Ark,
 		log:       opts.Log.With("component", "updates"),
 		current:   opts.Installation.Version,
 		publicURL: opts.Installation.PublicURL,
@@ -215,10 +219,21 @@ func (s *Service) check(ctx context.Context) error {
 		return err
 	}
 
+	// The check that finds a release is the only one to tell of it, also after a restart.
+	if news := next.Latest; news != nil && semver.Newer(news.Version, s.current) && (before.Latest == nil || before.Latest.Tag != news.Tag) {
+		s.tell(ctx, domain.ArkUpdateAvailable, "The Ark "+news.Version+" is available", "This installation runs "+s.current)
+	}
+
 	s.changed()
 	s.poke()
 
 	return nil
+}
+
+func (s *Service) tell(ctx context.Context, kind, summary, detail string) {
+	if s.ark != nil {
+		s.ark.Raise(ctx, domain.ArkEvent{Kind: kind, Summary: summary, Detail: detail, At: time.Now()})
+	}
 }
 
 func (s *Service) changed() { s.events.Publish(domain.Event{Kind: domain.EventUpdateChanged}) }

@@ -23,6 +23,7 @@ import {
 import { Link } from 'react-router'
 
 import { createBrowserClient, type WidgetBody } from '~/api/client'
+import { AlertBell } from '~/components/alert-bell'
 import {
   compactUp,
   GRID_GAP_PX,
@@ -37,10 +38,12 @@ import {
   type GridRect,
   type Nudge,
 } from '~/lib/grid'
+import { usePlugins } from '~/lib/plugins-context'
 import { useApi } from '~/lib/use-api'
 import { useArrangement } from '~/lib/use-arrangement'
 import { useGlide } from '~/lib/use-glide'
 import { useGridGesture } from '~/lib/use-grid-gesture'
+import { alertOfWidget } from '~/lib/widget-alert'
 
 /** The empty rows below the widgets while they are arranged. */
 const SPARE_ROWS = 2
@@ -243,7 +246,10 @@ export function WidgetGrid({ widgets, editing, render, onEdit, shareAt, reload }
                       </button>
                     </div>
                   ) : (
-                    <ShareLink title={widget.title} to={shareAt(widget)} />
+                    <div className="flex shrink-0 gap-0.5">
+                      <WidgetBell widget={widget} />
+                      <ShareLink title={widget.title} to={shareAt(widget)} />
+                    </div>
                   )}
                 </header>
                 <div className="widget-body">{render(widget)}</div>
@@ -300,6 +306,12 @@ const SIZE_KEYS: Record<string, Nudge> = {
 
 const describe = ({ x, y, w, h }: GridRect) =>
   `column ${x + 1}, row ${y + 1}, ${w} wide and ${h} high`
+
+function WidgetBell({ widget }: { widget: WidgetBody }) {
+  const alert = alertOfWidget(widget, usePlugins())
+
+  return alert && <AlertBell {...alert} />
+}
 
 function ShareLink({ title, to }: { title: string; to: string | null }) {
   return (

@@ -16,6 +16,7 @@ import (
 
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
+	"github.com/lein3000zzz/the-ark/internal/core/services/alerts"
 	"github.com/lein3000zzz/the-ark/internal/core/services/auth"
 	"github.com/lein3000zzz/the-ark/internal/core/services/bookmarks"
 	"github.com/lein3000zzz/the-ark/internal/core/services/embeds"
@@ -51,11 +52,12 @@ type document struct {
 	Widgets    []widgetEntry    `yaml:"widgets,omitempty"`
 	Connectors []connectorEntry `yaml:"connectors,omitempty"`
 	Embeds     []embedEntry     `yaml:"embeds,omitempty"`
+	Alerts     *alertSection    `yaml:"alerts,omitempty"`
 }
 
 func (d document) empty() bool {
 	return d.Mail == nil && d.Security == nil && d.Bookmarks == nil && d.Widgets == nil && d.Connectors == nil &&
-		d.Embeds == nil
+		d.Embeds == nil && d.Alerts == nil
 }
 
 type metadata struct {
@@ -82,12 +84,14 @@ type securitySection struct {
 
 // Options is what the service needs.
 type Options struct {
-	Store        ports.Store
-	Mail         *mail.Settings
-	Bookmarks    *bookmarks.Service
-	Widgets      *widgets.Service
-	Connectors   *telemetry.Connectors
-	Embeds       *embeds.Service
+	Store      ports.Store
+	Mail       *mail.Settings
+	Bookmarks  *bookmarks.Service
+	Widgets    *widgets.Service
+	Connectors *telemetry.Connectors
+	Embeds     *embeds.Service
+	// Alerts may be nil, and then nothing about them is exported.
+	Alerts       *alerts.Service
 	Installation domain.Installation
 }
 
@@ -99,6 +103,7 @@ type Service struct {
 	widgets      *widgets.Service
 	connectors   *telemetry.Connectors
 	embeds       *embeds.Service
+	alerts       *alerts.Service
 	installation domain.Installation
 	now          func() time.Time
 }
@@ -112,6 +117,7 @@ func New(opts Options) *Service {
 		widgets:      opts.Widgets,
 		connectors:   opts.Connectors,
 		embeds:       opts.Embeds,
+		alerts:       opts.Alerts,
 		installation: opts.Installation,
 		now:          time.Now,
 	}
@@ -180,11 +186,13 @@ type Imported struct {
 	MailPasswordNeeded bool
 	// IncompleteConnectors are the names of those whose credentials are not known here.
 	IncompleteConnectors []string
+	// IncompleteChannels are the same for the channels that alerts go to.
+	IncompleteChannels []string
 }
 
 // Import applies a file, all of it or nothing. A section that the file leaves out stays as it
-// is. The bookmarks and the widgets of a file replace those there are; connectors and embeds are
-// added or updated, and never removed.
+// is. The bookmarks and the widgets of a file replace those there are; connectors, embeds, and the
+// channels and rules of alerts are added or updated, and never removed.
 func (s *Service) Import(
 	ctx context.Context, client domain.Client, user domain.User, raw []byte,
 ) (Imported, error) {
@@ -235,7 +243,7 @@ func (s *Service) Import(
 		return Imported{}, err
 	}
 
-	s.announce(doc)
+	s.announce(ctx, doc)
 
 	return result, nil
 }
@@ -263,20 +271,6 @@ func (s *Service) importMail(
 func (s *Service) importDashboard(
 	ctx context.Context, tx ports.Store, doc document, result *Imported, details map[string]any,
 ) error {
-	if doc.Bookmarks != nil {
-		entries, err := toBookmarks(doc.Bookmarks)
-		if err != nil {
-			return err
-		}
-
-		if err := s.bookmarks.Replace(ctx, tx, entries); err != nil {
-			return err
-		}
-
-		result.Sections = append(result.Sections, "bookmarks")
-		details["bookmarks"] = len(entries)
-	}
-
 	var merged telemetry.Merged
 
 	if doc.Connectors != nil {
@@ -292,6 +286,22 @@ func (s *Service) importDashboard(
 		result.IncompleteConnectors = merged.Incomplete
 		result.Sections = append(result.Sections, "connectors")
 		details["connectors"] = len(entries)
+	}
+
+	// After the connectors, whose rows a poll locks before it looks for alerts. To remove a bookmark takes
+	// the lock of the alerts, so the other way around the two could wait for one another.
+	if doc.Bookmarks != nil {
+		entries, err := toBookmarks(doc.Bookmarks)
+		if err != nil {
+			return err
+		}
+
+		if err := s.bookmarks.Replace(ctx, tx, entries); err != nil {
+			return err
+		}
+
+		result.Sections = append(result.Sections, "bookmarks")
+		details["bookmarks"] = len(entries)
 	}
 
 	// After the connectors, as one may be about one of those.
@@ -324,11 +334,15 @@ func (s *Service) importDashboard(
 		details["embeds"] = len(entries)
 	}
 
+	if doc.Alerts != nil {
+		return s.importAlerts(ctx, tx, *doc.Alerts, merged.IDs, result, details)
+	}
+
 	return nil
 }
 
 // announce tells the open pages and the scheduler, once everything is stored.
-func (s *Service) announce(doc document) {
+func (s *Service) announce(ctx context.Context, doc document) {
 	if doc.Bookmarks != nil {
 		s.bookmarks.Imported()
 	}
@@ -343,6 +357,10 @@ func (s *Service) announce(doc document) {
 
 	if doc.Embeds != nil {
 		s.embeds.Imported()
+	}
+
+	if doc.Alerts != nil {
+		s.alerts.Imported(ctx)
 	}
 }
 

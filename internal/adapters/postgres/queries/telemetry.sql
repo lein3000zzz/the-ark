@@ -38,6 +38,13 @@ FROM telemetry_snapshots
 WHERE source_kind = @source_kind AND source_id = @source_id AND recorded_at >= @since::timestamptz
 ORDER BY recorded_at, id;
 
+-- name: SnapshotPage :many
+SELECT * FROM telemetry_snapshots
+WHERE source_kind = @source_kind AND source_id = @source_id
+  AND (recorded_at, id) > (@after::timestamptz, @after_id::bigint)
+ORDER BY recorded_at, id
+LIMIT @max_rows;
+
 -- name: AddToRollups :exec
 -- The arrays have one element for each value. Values of the same metric and hour are put
 -- together first, as one statement may touch a row only once.
@@ -73,6 +80,28 @@ FROM telemetry_rollups_hourly
 WHERE source_kind = @source_kind AND source_id = ANY(@source_ids::uuid[])
   AND metric_key = @metric_key AND bucket >= @since::timestamptz
 GROUP BY source_id;
+
+-- name: AddToUptime :exec
+INSERT INTO uptime_daily (
+    source_kind, source_id, day, samples_total, samples_ok, samples_degraded, samples_error, latency_sum_ms, latency_count
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (source_kind, source_id, day) DO UPDATE
+SET samples_total = uptime_daily.samples_total + EXCLUDED.samples_total,
+    samples_ok = uptime_daily.samples_ok + EXCLUDED.samples_ok,
+    samples_degraded = uptime_daily.samples_degraded + EXCLUDED.samples_degraded,
+    samples_error = uptime_daily.samples_error + EXCLUDED.samples_error,
+    latency_sum_ms = uptime_daily.latency_sum_ms + EXCLUDED.latency_sum_ms,
+    latency_count = uptime_daily.latency_count + EXCLUDED.latency_count;
+
+-- name: UptimeDays :many
+SELECT * FROM uptime_daily
+WHERE source_kind = @source_kind AND source_id = @source_id AND day >= @since
+ORDER BY day;
+
+-- name: DeleteUptimeOf :exec
+DELETE FROM uptime_daily
+WHERE source_kind = $1 AND source_id = $2;
 
 -- name: DeleteSnapshotsOf :exec
 DELETE FROM telemetry_snapshots

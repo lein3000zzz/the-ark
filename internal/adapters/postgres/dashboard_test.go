@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,8 +18,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/alerts/webhook"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
+	"github.com/lein3000zzz/the-ark/internal/core/services/alerts"
 	"github.com/lein3000zzz/the-ark/internal/core/services/backup"
 	"github.com/lein3000zzz/the-ark/internal/core/services/bookmarks"
 	"github.com/lein3000zzz/the-ark/internal/core/services/events"
@@ -35,6 +38,7 @@ type dashboard struct {
 	bookmarks  *bookmarks.Service
 	widgets    *widgets.Service
 	connectors *telemetry.Connectors
+	alerts     *alerts.Service
 }
 
 func newDashboard(t *testing.T, store ports.Store, secrets ports.Vault) dashboard {
@@ -42,14 +46,23 @@ func newDashboard(t *testing.T, store ports.Store, secrets ports.Vault) dashboar
 
 	d := dashboard{hub: events.New(), driver: memstore.NewDriver("proxmox")}
 
-	registry, err := ports.NewPluginRegistry(d.driver)
+	registry, err := ports.NewPluginRegistry(d.driver, webhook.New(nil))
 	require.NoError(t, err)
 
-	d.bookmarks = bookmarks.New(bookmarks.Options{Store: store, Events: d.hub})
+	d.alerts = alerts.New(alerts.Options{
+		Store: store, Vault: secrets, Registry: registry, Events: d.hub, Log: logging.Noop(),
+		GroupWindow: time.Millisecond, ReprobeDelay: time.Millisecond,
+	})
+	t.Cleanup(d.alerts.Close)
+
+	d.bookmarks = bookmarks.New(bookmarks.Options{Store: store, Events: d.hub, Watcher: d.alerts})
 	d.widgets = widgets.New(store, registry, d.hub)
 	d.connectors = telemetry.NewConnectors(telemetry.Options{
-		Store: store, Vault: secrets, Registry: registry, Events: d.hub, Log: logging.Noop(),
+		Store: store, Vault: secrets, Registry: registry, Events: d.hub, Watcher: d.alerts, Ark: d.alerts, Log: logging.Noop(),
 	})
+	d.alerts.Attach(map[domain.SourceKind]alerts.Prober{
+		domain.SourceBookmark: d.bookmarks, domain.SourceConnector: d.connectors,
+	}, func() bool { return true })
 
 	return d
 }
@@ -195,13 +208,22 @@ func TestNoDeadlocksOnTheDashboard(t *testing.T) {
 	ctx, store, secrets := t.Context(), openEmpty(t).Store(), newVault(t)
 	d, user := newDashboard(t, store, secrets), newAdmin(t, store)
 
-	listener := httptest.NewServer(http.NotFoundHandler())
+	// It is there and back again, so that alerts begin and end all the time.
+	var asked atomic.Int64
+
+	listener := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if asked.Add(1)%3 == 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
 	t.Cleanup(listener.Close)
 
 	files := backup.New(backup.Options{
 		Store: store, Mail: mail.NewSettings(store, secrets), Bookmarks: d.bookmarks, Widgets: d.widgets,
-		Connectors: d.connectors,
+		Connectors: d.connectors, Alerts: d.alerts,
 	})
+
+	watchEverything(t, d, user, listener.URL)
 
 	places := make([]domain.BookmarkPlace, 5)
 
@@ -238,6 +260,7 @@ func TestNoDeadlocksOnTheDashboard(t *testing.T) {
 			})
 		}
 
+		tryAlerts(ctx, try, d, user)
 		try("reorder", func() error { return d.bookmarks.Reorder(ctx, places) })
 		try("import", func() error {
 			_, err := files.Import(ctx, domain.Client{}, user, file)
@@ -279,6 +302,75 @@ func TestNoDeadlocksOnTheDashboard(t *testing.T) {
 		})
 		group.Wait()
 	}
+}
+
+// watchEverything has an alert for everything that can happen, sent to an address.
+func watchEverything(t *testing.T, d dashboard, user domain.User, address string) {
+	t.Helper()
+
+	_, err := d.alerts.CreateChannel(t.Context(), domain.Client{}, user.ID, "webhook", alerts.ChannelInput{
+		Name: "Elsewhere", Enabled: true, Secret: json.RawMessage(`{"url":"` + address + `"}`),
+	})
+	require.NoError(t, err)
+
+	atOnce := 0
+
+	for _, rule := range []domain.AlertRule{
+		{Name: "a", Type: domain.RuleStatus, SourceKind: domain.SourceBookmark, Config: domain.AlertRuleConfig{HoldSeconds: &atOnce}},
+		{Name: "b", Type: domain.RuleStatus, SourceKind: domain.SourceConnector, Severity: domain.SeverityCritical},
+		{Name: "c", Type: domain.RuleNoData, SourceKind: domain.SourceBookmark},
+		{Name: "d", Type: domain.RuleArkEvent, SourceKind: domain.SourceArk, SignalKey: domain.ArkNewSignIn},
+	} {
+		rule.Enabled, rule.Scope = true, domain.ScopeAllKind
+
+		_, err := d.alerts.CreateRule(t.Context(), domain.Client{}, user.ID, rule)
+		require.NoError(t, err)
+	}
+}
+
+// tryAlerts does what can be done about alerts, at the same time as everything else.
+func tryAlerts(ctx context.Context, try func(name string, fn func() error), d dashboard, user domain.User) {
+	try("look at the time", func() error { return d.alerts.Tick(ctx) })
+	try("send", func() error {
+		_, err := d.alerts.Dispatch(ctx)
+
+		return err
+	})
+	try("mute", func() error {
+		if _, err := d.alerts.MuteAll(ctx, time.Hour); err != nil {
+			return err
+		}
+
+		return d.alerts.UnmuteAll(ctx)
+	})
+	try("add and delete a rule", func() error {
+		rule, err := d.alerts.CreateRule(ctx, domain.Client{}, user.ID, domain.AlertRule{
+			Name: "x", Enabled: true, Type: domain.RuleStatus, SourceKind: domain.SourceBookmark, Scope: domain.ScopeAllKind,
+		})
+		if err != nil {
+			return err
+		}
+
+		rule.SignalKey = domain.SignalUp
+		if _, err := d.alerts.UpdateRule(ctx, domain.Client{}, user.ID, rule.AlertRule); err != nil {
+			return err
+		}
+
+		return d.alerts.DeleteRule(ctx, domain.Client{}, user.ID, rule.ID)
+	})
+	try("turn a starter on and off", func() error {
+		return errors.Join(d.alerts.SetStarter(ctx, domain.Client{}, user.ID, "bookmark_down", true),
+			d.alerts.SetStarter(ctx, domain.Client{}, user.ID, "bookmark_down", false))
+	})
+	try("set the quiet hours", func() error {
+		_, err := d.alerts.SaveSettings(ctx, domain.Client{}, user.ID, alerts.SettingsInput{
+			Settings: alerts.Settings{QuietHours: domain.DefaultQuietHours()},
+		})
+
+		return err
+	})
+
+	d.alerts.Raise(ctx, domain.ArkEvent{Kind: domain.ArkNewSignIn, Summary: "New sign-in"})
 }
 
 // Old measurements are removed while sources with old measurements are deleted.

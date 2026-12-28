@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,6 +41,11 @@ func (s *Store) LockBookmark(ctx context.Context, id uuid.UUID) (domain.Bookmark
 
 // CreateBookmark stores a new bookmark.
 func (s *Store) CreateBookmark(ctx context.Context, b domain.Bookmark) (domain.Bookmark, error) {
+	assertions, err := json.Marshal(b.ProbeAssertions)
+	if err != nil {
+		return domain.Bookmark{}, fmt.Errorf("encode assertions: %w", err)
+	}
+
 	return found(toBookmark)(s.queries.CreateBookmark(ctx, sqlcgen.CreateBookmarkParams{
 		ID:                 b.ID,
 		GroupName:          b.Group,
@@ -51,11 +58,17 @@ func (s *Store) CreateBookmark(ctx context.Context, b domain.Bookmark) (domain.B
 		ProbeIntervalSec:   int32(b.Probe.IntervalSec), //nolint:gosec // G115: at most a day.
 		ProbeTlsSkipVerify: b.Probe.TLSSkipVerify,
 		Position:           int32(b.Position), //nolint:gosec // G115: there are at most 500.
+		ProbeAssertions:    assertions,
 	}))
 }
 
 // UpdateBookmark replaces everything but the position.
 func (s *Store) UpdateBookmark(ctx context.Context, b domain.Bookmark) (domain.Bookmark, error) {
+	assertions, err := json.Marshal(b.ProbeAssertions)
+	if err != nil {
+		return domain.Bookmark{}, fmt.Errorf("encode assertions: %w", err)
+	}
+
 	return found(toBookmark)(s.queries.UpdateBookmark(ctx, sqlcgen.UpdateBookmarkParams{
 		ID:                 b.ID,
 		GroupName:          b.Group,
@@ -67,6 +80,7 @@ func (s *Store) UpdateBookmark(ctx context.Context, b domain.Bookmark) (domain.B
 		ProbeTarget:        b.Probe.Target,
 		ProbeIntervalSec:   int32(b.Probe.IntervalSec), //nolint:gosec // G115: at most a day.
 		ProbeTlsSkipVerify: b.Probe.TLSSkipVerify,
+		ProbeAssertions:    assertions,
 	}))
 }
 
@@ -196,7 +210,7 @@ func (s *Store) DeleteWidget(ctx context.Context, id uuid.UUID) error {
 }
 
 func toBookmark(row sqlcgen.Bookmark) domain.Bookmark {
-	return domain.Bookmark{
+	bookmark := domain.Bookmark{
 		ID:          row.ID,
 		Group:       row.GroupName,
 		Title:       row.Title,
@@ -213,6 +227,13 @@ func toBookmark(row sqlcgen.Bookmark) domain.Bookmark {
 		CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt,
 	}
+
+	// Damaged ones are none at all, as a bookmark is of use without them.
+	if err := json.Unmarshal(row.ProbeAssertions, &bookmark.ProbeAssertions); err != nil {
+		bookmark.ProbeAssertions = domain.ProbeAssertions{}
+	}
+
+	return bookmark
 }
 
 func toConnector(row sqlcgen.Connector) domain.Connector {

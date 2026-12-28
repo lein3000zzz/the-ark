@@ -8,8 +8,14 @@ import { LiveContext, type EventHandler } from '~/lib/use-events'
 
 const EVENTS_URL = '/api/v1/events'
 
+interface LiveProviderProps {
+  /** Whether there is someone to connect for. */
+  active: boolean
+  children: ReactNode
+}
+
 /** Holds the connection over which the API says what happens. */
-export function LiveProvider({ children }: { children: ReactNode }) {
+export function LiveProvider({ active, children }: LiveProviderProps) {
   const navigate = useNavigate()
   const handlers = useRef(new Set<EventHandler>())
   const [state, setState] = useState<LiveState>('connecting')
@@ -23,6 +29,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    if (!active) {
+      return
+    }
+
     let closed = false
 
     async function checkSession() {
@@ -50,8 +60,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       closed = true
       window.removeEventListener('online', live.retry)
       live.close()
+      setState('connecting')
     }
-  }, [navigate])
+  }, [active, navigate])
 
   const value = useMemo(() => ({ state, subscribe }), [state, subscribe])
 

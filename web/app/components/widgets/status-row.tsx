@@ -10,6 +10,7 @@ import {
   Checks,
   Icon,
   isProbed,
+  Reason,
   Uptime,
   useProbe,
   type BookmarkProps,
@@ -91,9 +92,7 @@ export function StatusRow({
           </Buttons>
         </div>
       </div>
-      {probed && last?.reason && (
-        <p className="text-xs break-words text-destructive">{last.reason}</p>
-      )}
+      {probed && <Reason last={last} />}
       {failure && (
         <p className="text-xs text-destructive" role="alert">
           {failure}
