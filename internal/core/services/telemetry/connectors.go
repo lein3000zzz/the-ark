@@ -33,7 +33,7 @@ const (
 type Options struct {
 	Store    ports.Store
 	Vault    ports.Vault
-	Registry *ports.ConnectorRegistry
+	Registry *ports.PluginRegistry
 	Events   ports.EventPublisher
 	Log      logging.Logger
 	// Now is time.Now unless set.
@@ -44,7 +44,7 @@ type Options struct {
 type Connectors struct {
 	store    ports.Store
 	vault    ports.Vault
-	registry *ports.ConnectorRegistry
+	registry *ports.PluginRegistry
 	events   ports.EventPublisher
 	log      logging.Logger
 	now      func() time.Time
@@ -87,7 +87,7 @@ func (in ConnectorInput) over(c domain.Connector) domain.Connector {
 }
 
 // Kinds lists the kinds that can be connected.
-func (s *Connectors) Kinds() []domain.ConnectorKind { return s.registry.Kinds() }
+func (s *Connectors) Kinds() []domain.ConnectorKind { return s.registry.ConnectorKinds() }
 
 // List returns the connectors, the oldest first.
 func (s *Connectors) List(ctx context.Context) ([]domain.Connector, error) {
@@ -133,7 +133,7 @@ func (s *Connectors) History(
 func (s *Connectors) Create(
 	ctx context.Context, client domain.Client, actor uuid.UUID, kind domain.ConnectorKind, in ConnectorInput,
 ) (domain.Connector, error) {
-	connector, driver, err := s.check(in.over(domain.Connector{ID: uuid.New(), Kind: kind}))
+	connector, plugin, err := s.check(in.over(domain.Connector{ID: uuid.New(), Kind: kind}))
 	if err != nil {
 		return domain.Connector{}, err
 	}
@@ -145,10 +145,10 @@ func (s *Connectors) Create(
 
 	if secret == nil {
 		// Asked all the same, as some systems need none.
-		if err := invalid(driver.ValidateSecret(noSecret)); err != nil {
+		if err := invalid(plugin.ValidateSecret(noSecret)); err != nil {
 			return domain.Connector{}, err
 		}
-	} else if err := s.seal(&connector, driver, secret); err != nil {
+	} else if err := s.seal(&connector, plugin, secret); err != nil {
 		return domain.Connector{}, err
 	}
 
@@ -223,20 +223,20 @@ func (s *Connectors) Update(
 			return err
 		}
 
-		next, driver, err := s.check(in.over(before))
+		next, plugin, err := s.check(in.over(before))
 		if err != nil {
 			return err
 		}
 
 		switch {
 		case secret != nil:
-			if err := s.seal(&next, driver, secret); err != nil {
+			if err := s.seal(&next, plugin, secret); err != nil {
 				return err
 			}
-		case before.HasSecret() && moved(driver, before.Config, next.Config):
+		case before.HasSecret() && moved(plugin, before.Config, next.Config):
 			next.SealedSecret = ""
 
-			if driver.ValidateSecret(noSecret) != nil {
+			if plugin.ValidateSecret(noSecret) != nil {
 				return domain.Invalid("the connector now leads somewhere else, so enter its credentials again")
 			}
 		}
@@ -316,7 +316,7 @@ func (s *Connectors) Merge(ctx context.Context, tx ports.Store, connectors []dom
 	}
 
 	for _, connector := range connectors {
-		next, driver, err := s.check(connector)
+		next, plugin, err := s.check(connector)
 		if err != nil {
 			return Merged{}, domain.InvalidIn(fmt.Sprintf("connector %q", connector.Name), err)
 		}
@@ -335,7 +335,7 @@ func (s *Connectors) Merge(ctx context.Context, tx ports.Store, connectors []dom
 		done[next.ID], merged.IDs[connector.ID] = true, next.ID
 
 		if known != uuid.Nil {
-			next, err = s.mergeInto(ctx, tx, next, driver)
+			next, err = s.mergeInto(ctx, tx, next, plugin)
 		} else {
 			next.SealedSecret = ""
 			next, err = add(ctx, tx, next)
@@ -346,7 +346,7 @@ func (s *Connectors) Merge(ctx context.Context, tx ports.Store, connectors []dom
 			return Merged{}, err
 		}
 
-		if !next.HasSecret() && driver.ValidateSecret(noSecret) != nil {
+		if !next.HasSecret() && plugin.ValidateSecret(noSecret) != nil {
 			merged.Incomplete = append(merged.Incomplete, next.Name)
 		}
 	}
@@ -372,7 +372,7 @@ func match(here []domain.Connector, wanted domain.Connector, claimed map[uuid.UU
 }
 
 func (s *Connectors) mergeInto(
-	ctx context.Context, tx ports.Store, next domain.Connector, driver ports.ConnectorDriver,
+	ctx context.Context, tx ports.Store, next domain.Connector, plugin ports.ConnectorPlugin,
 ) (domain.Connector, error) {
 	before, err := lock(ctx, tx, next.ID)
 	if err != nil {
@@ -384,7 +384,7 @@ func (s *Connectors) mergeInto(
 	}
 
 	next.SealedSecret = before.SealedSecret
-	if moved(driver, before.Config, next.Config) {
+	if moved(plugin, before.Config, next.Config) {
 		next.SealedSecret = ""
 	}
 
@@ -399,14 +399,14 @@ func (s *Connectors) mergeInto(
 // Imported says that Merge was committed.
 func (s *Connectors) Imported() { s.changed(domain.ActionImported, uuid.Nil) }
 
-// check returns the connector ready to be stored, and its driver.
-func (s *Connectors) check(connector domain.Connector) (domain.Connector, ports.ConnectorDriver, error) {
+// check returns the connector ready to be stored, and its plugin.
+func (s *Connectors) check(connector domain.Connector) (domain.Connector, ports.ConnectorPlugin, error) {
 	connector, err := connector.Normalize()
 	if err != nil {
 		return domain.Connector{}, nil, err
 	}
 
-	driver, ok := s.registry.Driver(connector.Kind)
+	plugin, ok := s.registry.Connector(connector.Kind)
 	if !ok {
 		return domain.Connector{}, nil, domain.Invalid("this version cannot connect to %s yet", connector.Kind)
 	}
@@ -420,15 +420,15 @@ func (s *Connectors) check(connector domain.Connector) (domain.Connector, ports.
 		return domain.Connector{}, nil, err
 	}
 
-	if err := invalid(driver.ValidateConfig(connector.Config)); err != nil {
+	if err := invalid(plugin.ValidateConfig(connector.Config)); err != nil {
 		return domain.Connector{}, nil, err
 	}
 
-	return connector, driver, nil
+	return connector, plugin, nil
 }
 
-func (s *Connectors) seal(connector *domain.Connector, driver ports.ConnectorDriver, secret json.RawMessage) error {
-	if err := invalid(driver.ValidateSecret(secret)); err != nil {
+func (s *Connectors) seal(connector *domain.Connector, plugin ports.ConnectorPlugin, secret json.RawMessage) error {
+	if err := invalid(plugin.ValidateSecret(secret)); err != nil {
 		return err
 	}
 
@@ -456,9 +456,9 @@ func (s *Connectors) open(connector domain.Connector) (json.RawMessage, error) {
 }
 
 // moved says whether a config leads somewhere else than another one.
-func moved(driver ports.ConnectorDriver, before, after json.RawMessage) bool {
-	if driver, ok := driver.(ports.ConnectorEndpoint); ok {
-		return driver.Endpoint(before) != driver.Endpoint(after)
+func moved(plugin ports.ConnectorPlugin, before, after json.RawMessage) bool {
+	if endpoint, ok := plugin.(ports.ConnectorEndpoint); ok {
+		return endpoint.Endpoint(before) != endpoint.Endpoint(after)
 	}
 
 	// The database writes JSON in its own way.
@@ -468,7 +468,7 @@ func moved(driver ports.ConnectorDriver, before, after json.RawMessage) bool {
 	return wasErr != nil || isErr != nil || string(was) != string(is)
 }
 
-// invalid makes what a driver says about its input an error for the person who sent it.
+// invalid makes what a plugin says about its input an error for the person who sent it.
 func invalid(err error) error {
 	var known *domain.InvalidError
 	if err == nil || errors.As(err, &known) {
@@ -508,9 +508,9 @@ func (s *Connectors) Test(ctx context.Context, id uuid.UUID) (ports.TestResult, 
 	}
 
 	return call(ctx, s, connector, func(
-		ctx context.Context, driver ports.ConnectorDriver, cfg, secret json.RawMessage,
+		ctx context.Context, plugin ports.ConnectorPlugin, cfg, secret json.RawMessage,
 	) (ports.TestResult, error) {
-		result, err := driver.Test(ctx, cfg, secret)
+		result, err := plugin.Test(ctx, cfg, secret)
 		result.Message = domain.CleanReason(hideSecret(result.Message, secret))
 
 		return result, err
@@ -524,20 +524,42 @@ func (s *Connectors) PollNow(ctx context.Context, id uuid.UUID) (domain.Connecto
 	return s.poll(context.WithoutCancel(ctx), id)
 }
 
+// pollable says why connectors of a kind cannot be read from, if they cannot.
+func (s *Connectors) pollable(kind domain.ConnectorKind) error {
+	if _, ok := s.registry.Connector(kind); !ok {
+		return fmt.Errorf("find the plugin %s: %w", kind, domain.ErrNotFound)
+	}
+
+	if _, ok := ports.Capable[ports.ConnectorPlugin](s.registry, string(kind), domain.CapabilityPoll); !ok {
+		return domain.Invalid("connectors of the kind %s are not read from", kind)
+	}
+
+	return nil
+}
+
 func (s *Connectors) poll(ctx context.Context, id uuid.UUID) (domain.Connector, domain.Snapshot, error) {
 	connector, err := s.store.Connector(ctx, id)
 	if err != nil {
 		return domain.Connector{}, domain.Snapshot{}, fmt.Errorf("read connector: %w", err)
 	}
 
+	if err := s.pollable(connector.Kind); err != nil {
+		return domain.Connector{}, domain.Snapshot{}, err
+	}
+
 	result, err := call(ctx, s, connector, func(
-		ctx context.Context, driver ports.ConnectorDriver, cfg, secret json.RawMessage,
+		ctx context.Context, plugin ports.ConnectorPlugin, cfg, secret json.RawMessage,
 	) (ports.PollResult, error) {
-		result, err := driver.Poll(ctx, cfg, secret)
+		result, err := plugin.Poll(ctx, cfg, secret)
 		result.Reason = domain.CleanReason(hideSecret(result.Reason, secret))
 
 		return result, err
 	})
+
+	// That its plugin is gone says nothing about the system either, and what is known of it stays.
+	if err := s.pollable(connector.Kind); err != nil {
+		return domain.Connector{}, domain.Snapshot{}, err
+	}
 
 	// The server is stopping, which says nothing about the system.
 	if ctx.Err() != nil {
@@ -636,13 +658,13 @@ func reasonOf(err error) string {
 	return domain.CleanReason(strings.TrimPrefix(err.Error(), domain.ErrConnectorFailed.Error()+": "))
 }
 
-// call opens the credentials for one call to the driver. Every error of it wraps
+// call opens the credentials for one call to the plugin. Every error of it wraps
 // domain.ErrConnectorFailed and has no credentials in it.
 func call[T any](
 	ctx context.Context, s *Connectors, connector domain.Connector,
-	method func(ctx context.Context, driver ports.ConnectorDriver, cfg, secret json.RawMessage) (T, error),
+	method func(ctx context.Context, plugin ports.ConnectorPlugin, cfg, secret json.RawMessage) (T, error),
 ) (result T, err error) {
-	driver, ok := s.registry.Driver(connector.Kind)
+	plugin, ok := s.registry.Connector(connector.Kind)
 	if !ok {
 		return result, fmt.Errorf("%w: this version cannot connect to %s", domain.ErrConnectorFailed, connector.Kind)
 	}
@@ -651,13 +673,6 @@ func call[T any](
 	if err != nil {
 		return result, err
 	}
-
-	if !connector.HasSecret() && driver.ValidateSecret(noSecret) != nil {
-		return result, fmt.Errorf("%w: %s", domain.ErrConnectorFailed, secretMissing)
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, connectorTimeout)
-	defer cancel()
 
 	// What another machine sends must not take the whole server down.
 	defer func() {
@@ -669,7 +684,14 @@ func call[T any](
 		}
 	}()
 
-	result, err = method(ctx, driver, connector.Config, secret)
+	if !connector.HasSecret() && plugin.ValidateSecret(noSecret) != nil {
+		return result, fmt.Errorf("%w: %s", domain.ErrConnectorFailed, secretMissing)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, connectorTimeout)
+	defer cancel()
+
+	result, err = method(ctx, plugin, connector.Config, secret)
 	if err == nil {
 		return result, nil
 	}
@@ -691,7 +713,7 @@ func (s *Connectors) Targets(ctx context.Context) ([]Target, error) {
 	var targets []Target
 
 	for _, connector := range connectors {
-		if _, ok := s.registry.Driver(connector.Kind); !ok || !connector.Enabled {
+		if !connector.Enabled || s.pollable(connector.Kind) != nil {
 			continue
 		}
 

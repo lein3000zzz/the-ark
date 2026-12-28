@@ -14,9 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/proxmox"
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/tailscale"
-	"github.com/lein3000zzz/the-ark/internal/core/domain"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/proxmox"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/tailscale"
 )
 
 const (
@@ -124,7 +123,7 @@ func powerAudit(t *testing.T, b *browser) []object {
 	var found []object
 
 	for _, entry := range b.must(t, http.StatusOK, http.MethodGet, "/audit", nil)["entries"].([]any) {
-		if entry := entry.(object); strings.HasPrefix(entry["action"].(string), domain.AuditProxmoxPower) {
+		if entry := entry.(object); strings.HasPrefix(entry["action"].(string), proxmox.AuditPower) {
 			found = append(found, entry)
 		}
 	}
@@ -426,4 +425,56 @@ func TestCredentialsStayWithTheirSystem(t *testing.T) {
 			object{"name": name, "config": object{"token_secret": pveSecret}})
 		assert.NotContains(t, unknown["detail"], pveSecret)
 	}
+}
+
+// The way that every plugin has leads to the same, with the same rules and the same entries.
+func TestPowerAsAnActionOfThePlugin(t *testing.T) {
+	t.Parallel()
+
+	p := newPVE(t)
+	_, b := connected(t)
+	id := b.must(t, http.StatusCreated, http.MethodPost, "/connectors",
+		p.settings(object{"allow_power_actions": true}))["id"].(string)
+	path := "/connectors/" + id + "/actions/power"
+
+	b.must(t, http.StatusConflict, http.MethodPost, path, object{"params": command("start", ""), "confirmed": true})
+	b.must(t, http.StatusOK, http.MethodPost, "/connectors/"+id+"/poll", nil)
+
+	b.must(t, http.StatusUnprocessableEntity, http.MethodPost, path, object{"params": command("start", "")})
+	b.must(t, http.StatusUnprocessableEntity, http.MethodPost, path, object{"params": command("stop", ""), "confirmed": true})
+	b.must(t, http.StatusUnprocessableEntity, http.MethodPost, path, object{"params": command("stop", "db"), "confirmed": true})
+	b.must(t, http.StatusUnprocessableEntity, http.MethodPost, path, object{"params": object{"node": "../x"}, "confirmed": true})
+	b.must(t, http.StatusNotFound, http.MethodPost, "/connectors/"+id+"/actions/destroy", object{"confirmed": true})
+	b.must(t, http.StatusNotFound, http.MethodPost, "/connectors/"+id+"/queries/logs", object{})
+	assert.Empty(t, p.commands())
+
+	report := b.must(t, http.StatusOK, http.MethodPost, path, object{"params": command("stop", "web"), "confirmed": true})
+	assert.Equal(t, object{"action": "power", "pending": true, "data": object{"upid": upid}}, report)
+	assert.Len(t, p.commands(), 1)
+
+	entries := powerAudit(t, b)
+	require.Len(t, entries, 5)
+	assert.Equal(t, "proxmox.power.stop", entries[0]["action"])
+	assert.Equal(t, "accepted", entries[0]["metadata"].(object)["result"])
+	assert.Equal(t, upid, entries[0]["metadata"].(object)["upid"])
+
+	view := b.must(t, http.StatusOK, http.MethodGet, "/connectors/"+id+"/view", nil)
+	assert.Equal(t, false, view["supported"], "it has pages of its own")
+	assert.Empty(t, view["blocks"])
+}
+
+// What can be refused without the credentials is, also when there are none.
+func TestPowerIsRefusedBeforeTheCredentialsAreOpened(t *testing.T) {
+	t.Parallel()
+
+	_, b := connected(t)
+	b.must(t, http.StatusOK, http.MethodPost, "/settings/import", object{
+		"yaml": "version: 1\nconnectors:\n  - {kind: proxmox, name: Home, config: {base_url: 'https://pve.example.com', allow_power_actions: true}}\n",
+	})
+
+	connector := b.must(t, http.StatusOK, http.MethodGet, "/connectors", nil)["connectors"].([]any)[0].(object)
+	assert.Equal(t, false, connector["has_secret"])
+
+	b.must(t, http.StatusConflict, http.MethodPost, "/connectors/"+connector["id"].(string)+"/proxmox/power", command("start", ""))
+	assert.Equal(t, "refused", powerAudit(t, b)[0]["metadata"].(object)["result"])
 }

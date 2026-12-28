@@ -15,9 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/cliproxy"
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/proxmox"
-	"github.com/lein3000zzz/the-ark/internal/core/domain"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/cliproxy"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/proxmox"
 )
 
 const managementKey = "mgmt-hunter2"
@@ -134,7 +133,7 @@ func actionsAudit(t *testing.T, b *browser) []object {
 	var found []object
 
 	for _, entry := range b.must(t, http.StatusOK, http.MethodGet, "/audit", nil)["entries"].([]any) {
-		if entry := entry.(object); strings.HasPrefix(entry["action"].(string), domain.AuditCLIProxyAction) {
+		if entry := entry.(object); strings.HasPrefix(entry["action"].(string), cliproxy.AuditAction) {
 			found = append(found, entry)
 		}
 	}
@@ -409,4 +408,40 @@ func TestAllowingActionsKeepsTheManagementKey(t *testing.T) {
 		object{"name": "Lab", "config": object{"base_url": "https://evil.example", "allow_management_actions": true}})
 	b.must(t, http.StatusUnprocessableEntity, http.MethodPut, path,
 		object{"name": "Lab", "config": object{"base_url": p.url, "allow_management_actions": "yes"}})
+}
+
+// The way that every plugin has leads to the same, with the same rules and the same entries.
+func TestCLIProxyThroughThePlugin(t *testing.T) {
+	t.Parallel()
+
+	p := newCPA(t)
+	_, b := withCLIProxy(t)
+	path := "/connectors/" + b.must(t, http.StatusCreated, http.MethodPost, "/connectors", p.settings(object{}))["id"].(string)
+
+	refused := b.must(t, http.StatusForbidden, http.MethodPost, path+"/actions/manage",
+		object{"params": object{"action": "reset_cooldown", "auth_index": "a1"}})
+	assert.Equal(t, "Management actions are turned off for this connector.", refused["detail"])
+	assert.Empty(t, p.commands())
+
+	// This changes nothing.
+	b.must(t, http.StatusOK, http.MethodPost, path+"/actions/manage", object{"params": object{"action": "refresh_quota"}})
+
+	b.must(t, http.StatusOK, http.MethodPut, path,
+		object{"name": "Lab", "config": object{"base_url": p.url, "allow_management_actions": true}})
+	report := b.must(t, http.StatusOK, http.MethodPost, path+"/actions/manage",
+		object{"params": object{"action": "reset_cooldown", "auth_index": "a1"}})
+	assert.Equal(t, object{"action": "manage", "pending": false, "data": object{"account": "Ada"}}, report)
+
+	entries := actionsAudit(t, b)
+	require.Len(t, entries, 3)
+	assert.Equal(t, "cliproxy.action.reset_cooldown", entries[0]["action"])
+	assert.Equal(t, "refused", entries[2]["metadata"].(object)["result"])
+
+	logs := b.must(t, http.StatusOK, http.MethodPost, path+"/queries/logs", object{"params": object{"limit": 50}})
+	assert.Equal(t, []any{"started", "Authorization: [hidden]"}, logs["data"].(object)["lines"])
+
+	file := b.must(t, http.StatusOK, http.MethodPost, path+"/queries/error_log", object{"params": object{"name": "error-one.log"}})
+	assert.Equal(t, "failed with token=[hidden]\n", file["data"].(object)["text"])
+	b.must(t, http.StatusUnprocessableEntity, http.MethodPost, path+"/queries/error_log", object{"params": object{"name": "../config"}})
+	b.must(t, http.StatusOK, http.MethodPost, path+"/queries/error_logs", object{})
 }

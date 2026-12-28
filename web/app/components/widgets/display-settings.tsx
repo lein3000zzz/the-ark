@@ -1,4 +1,4 @@
-import type { ConnectorBody, WidgetBody } from '~/api/client'
+import type { ConnectorBody } from '~/api/client'
 import { Choice } from '~/components/choice'
 import { SelectField } from '~/components/form-select'
 import { SwitchField } from '~/components/form-switch'
@@ -10,9 +10,10 @@ import {
   withSetting,
   type Display,
 } from '~/lib/widget-config'
+import type { WidgetKind } from '~/lib/widgets'
 
 interface DisplaySettingsProps {
-  kind: WidgetBody['kind']
+  kind: WidgetKind
   /** The connectors there are, of every kind, or null if they were not loaded. */
   connectors: ConnectorBody[] | null
   display: Display
@@ -33,7 +34,6 @@ export function DisplaySettings({
 }: DisplaySettingsProps) {
   const about = CONNECTOR_KINDS[kind]
   const controls = displayControls(kind, display)
-  const own = (connectors ?? []).filter((connector) => connector.kind === about)
 
   return (
     <fieldset className="grid min-w-0 gap-4 border-t border-border pt-4">
@@ -45,21 +45,7 @@ export function DisplaySettings({
           selected={display.density}
           onSelect={(density) => onDisplay(withDensity(kind, display, density))}
         />
-        {about && (
-          <SelectField
-            label="Connector"
-            value={pin}
-            onChange={({ target }) => onPin(target.value)}
-            options={[
-              { value: '', label: 'All connectors' },
-              ...own.map(({ id, name }) => ({ value: id, label: name })),
-              // It stays to be chosen, or saving anything else would change it.
-              ...(pin && !own.some(({ id }) => id === pin)
-                ? [{ value: pin, label: connectors ? 'One that is gone' : 'The one chosen before' }]
-                : []),
-            ]}
-          />
-        )}
+        {about && <PinnedConnector about={about} connectors={connectors} pin={pin} onPin={onPin} />}
         {controls.map((control) => {
           const { name, label } = control
 
@@ -96,5 +82,34 @@ export function DisplaySettings({
         })}
       </div>
     </fieldset>
+  )
+}
+
+interface PinnedConnectorProps {
+  /** The kind of connector that the widget is about. */
+  about: string
+  connectors: ConnectorBody[] | null
+  pin: string
+  onPin: (id: string) => void
+}
+
+/** Whether a widget is about all connectors of a kind, or about one of them. */
+export function PinnedConnector({ about, connectors, pin, onPin }: PinnedConnectorProps) {
+  const own = (connectors ?? []).filter(({ kind }) => kind === about)
+
+  return (
+    <SelectField
+      label="Connector"
+      value={pin}
+      onChange={({ target }) => onPin(target.value)}
+      options={[
+        { value: '', label: 'All connectors' },
+        ...own.map(({ id, name }) => ({ value: id, label: name })),
+        // It stays to be chosen, or saving anything else would change it.
+        ...(pin && !own.some(({ id }) => id === pin)
+          ? [{ value: pin, label: connectors ? 'One that is gone' : 'The one chosen before' }]
+          : []),
+      ]}
+    />
   )
 }

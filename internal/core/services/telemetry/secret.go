@@ -91,6 +91,28 @@ func isCredential(key string) bool {
 	}
 }
 
+// credentialsIn leaves out of a secret what the plugin says is no credential, such as the name of a
+// token, which is a part of some answers. A field that the plugin does not describe stays in.
+func credentialsIn(secret json.RawMessage, manifest domain.PluginManifest) json.RawMessage {
+	var fields map[string]any
+	if err := json.Unmarshal(secret, &fields); err != nil {
+		return secret
+	}
+
+	for _, field := range manifest.SecretSchema {
+		if !field.Secret {
+			delete(fields, field.Key)
+		}
+	}
+
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return secret
+	}
+
+	return raw
+}
+
 // hideSecret takes the credentials out of a message, as errors quote addresses and answers.
 func hideSecret(text string, secret json.RawMessage) string {
 	var fields any

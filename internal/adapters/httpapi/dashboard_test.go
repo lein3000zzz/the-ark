@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lein3000zzz/the-ark/internal/core/domain"
 	"github.com/lein3000zzz/the-ark/internal/core/ports"
 )
 
@@ -377,7 +376,7 @@ func TestImportNamesIncompleteConnectors(t *testing.T) {
 	}, report)
 
 	body := b.must(t, http.StatusUnprocessableEntity, http.MethodPost, "/settings/import", object{
-		"yaml": "version: 1\nconnectors:\n  - {kind: " + string(domain.ConnectorGrafana) + ", name: Charts}\n",
+		"yaml": "version: 1\nconnectors:\n  - {kind: grafana, name: Charts}\n",
 	})
 	assert.Contains(t, body["detail"], "Charts")
 }

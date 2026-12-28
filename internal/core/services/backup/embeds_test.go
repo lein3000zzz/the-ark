@@ -25,7 +25,7 @@ func (f *fixture) share(t *testing.T) (film, cluster domain.Embed) {
 	require.NoError(t, err)
 
 	cluster, err = f.embeds.Create(t.Context(), domain.Client{}, f.user.ID, domain.Embed{
-		Kind: domain.EmbedProxmox, Title: "Cluster", SourceID: connector.ID,
+		Kind: "proxmox_overview", Title: "Cluster", SourceID: connector.ID,
 	})
 	require.NoError(t, err)
 

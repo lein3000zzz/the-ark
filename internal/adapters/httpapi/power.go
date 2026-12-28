@@ -2,12 +2,20 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
+	"github.com/lein3000zzz/the-ark/internal/core/services/telemetry"
+)
+
+// The plugins with addresses of their own.
+const (
+	pluginProxmox  = "proxmox"
+	pluginCLIProxy = "cliproxy"
 )
 
 // PowerRequest is something to do with a guest.
@@ -51,19 +59,29 @@ func (h *handlers) powerGuest(ctx context.Context, in *struct {
 	Body PowerRequest
 },
 ) (*powerOutput, error) {
-	upid, err := h.Connectors.Power(
-		ctx, visitorFrom(ctx).client, identityFrom(ctx).User.ID, in.ID, domain.PowerCommand{
-			Node:        in.Body.Node,
-			Kind:        domain.GuestKind(in.Body.Kind),
-			VMID:        in.Body.VMID,
-			Action:      domain.PowerAction(in.Body.Action),
-			ConfirmName: in.Body.ConfirmName,
-		})
+	result, err := h.act(ctx, in.ID, pluginProxmox, "power", in.Body)
 	if err != nil {
 		return nil, h.answer(ctx, err)
 	}
 
-	return &powerOutput{Body: PowerReport{
-		UPID: upid, Action: in.Body.Action, Node: in.Body.Node, Kind: in.Body.Kind, VMID: in.Body.VMID,
-	}}, nil
+	report := PowerReport{Action: in.Body.Action, Node: in.Body.Node, Kind: in.Body.Kind, VMID: in.Body.VMID}
+	if err := json.Unmarshal(result.Data, &report); err != nil {
+		return nil, h.answer(ctx, err)
+	}
+
+	return &powerOutput{Body: report}, nil
+}
+
+// act carries out an action of a plugin that has an address of its own, from before there were
+// plugins. The body is what the action takes as its parameters.
+func (h *handlers) act(ctx context.Context, id uuid.UUID, plugin, action string, body any) (domain.PluginActionResult, error) {
+	params, err := json.Marshal(body)
+	if err != nil {
+		return domain.PluginActionResult{}, domain.Invalid("this cannot be sent")
+	}
+
+	return h.Connectors.Execute(ctx, visitorFrom(ctx).client, identityFrom(ctx).User.ID, id, telemetry.Command{
+		// These addresses take the confirmation along with the parameters.
+		Plugin: plugin, Name: action, Params: params, Confirmed: true,
+	})
 }

@@ -4,18 +4,16 @@ import { useSearchParams } from 'react-router'
 
 import { createServerClient, type WidgetBody } from '~/api/client'
 import { Bookmarks } from '~/components/widgets/bookmarks'
-import { CLIProxyOverview } from '~/components/widgets/cliproxy-overview'
 import { ConnectorSummary } from '~/components/widgets/connector-summary'
-import { GrafanaAlerts } from '~/components/widgets/grafana-alerts'
-import { ProxmoxOverview } from '~/components/widgets/proxmox-overview'
+import { PluginWidget } from '~/components/widgets/plugin-widget'
 import { SystemHealth } from '~/components/widgets/system-health'
-import { TailscaleOverview } from '~/components/widgets/tailscale-overview'
 import { AddWidgetDialog, EditWidgetDialog } from '~/components/widgets/widget-dialogs'
 import { WidgetGrid } from '~/components/widgets/widget-grid'
 import { NO_STORE } from '~/lib/cache'
 import { EDIT_PARAM } from '~/lib/edit-layout'
 import { sharePath } from '~/lib/embeds'
 import { fetchOverview, groupBookmarks, LIVE_PARTS } from '~/lib/overview'
+import { usePlugins } from '~/lib/plugins-context'
 import { useOverview } from '~/lib/use-overview'
 import { groupOf } from '~/lib/widgets'
 
@@ -36,6 +34,7 @@ export default function Overview({ loaderData }: Route.ComponentProps) {
   const { data, reload } = useOverview(loaderData)
   const [params, setParams] = useSearchParams()
   const [open, setOpen] = useState<Open>(null)
+  const plugins = usePlugins()
   const { health, installation, widgets, bookmarks, connectors, summaries } = data
   const systems = { connectors, summaries }
   const editing = params.has(EDIT_PARAM)
@@ -65,14 +64,8 @@ export default function Overview({ loaderData }: Route.ComponentProps) {
         )
       case 'connector_summary':
         return <ConnectorSummary {...systems} config={widget.config} />
-      case 'proxmox_overview':
-        return <ProxmoxOverview {...systems} config={widget.config} />
-      case 'tailscale_overview':
-        return <TailscaleOverview {...systems} config={widget.config} />
-      case 'grafana_alerts':
-        return <GrafanaAlerts {...systems} config={widget.config} />
-      case 'cliproxy_overview':
-        return <CLIProxyOverview {...systems} config={widget.config} />
+      default:
+        return <PluginWidget widget={widget} {...systems} />
     }
   }
 
@@ -135,7 +128,7 @@ export default function Overview({ loaderData }: Route.ComponentProps) {
           editing={editing}
           render={render}
           onEdit={({ id }) => setOpen({ what: 'edit', id })}
-          shareAt={(widget) => sharePath(widget, connectors)}
+          shareAt={(widget) => sharePath(widget, connectors, plugins)}
           reload={() => reload(['widgets'])}
         />
       )}

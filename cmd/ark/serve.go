@@ -13,12 +13,12 @@ import (
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/cliproxy"
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/grafana"
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/proxmox"
-	"github.com/lein3000zzz/the-ark/internal/adapters/connectors/tailscale"
 	"github.com/lein3000zzz/the-ark/internal/adapters/github"
 	"github.com/lein3000zzz/the-ark/internal/adapters/httpapi"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/cliproxy"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/grafana"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/proxmox"
+	"github.com/lein3000zzz/the-ark/internal/adapters/plugins/tailscale"
 	"github.com/lein3000zzz/the-ark/internal/adapters/postgres"
 	"github.com/lein3000zzz/the-ark/internal/adapters/updaterclient"
 	"github.com/lein3000zzz/the-ark/internal/buildinfo"
@@ -104,6 +104,8 @@ type application struct {
 	scheduler  *telemetry.Scheduler
 	connectors *telemetry.Connectors
 	updates    *updates.Service
+	// plugins may get more of them while everything runs.
+	plugins *ports.PluginRegistry
 }
 
 // database is where the services keep everything.
@@ -130,9 +132,9 @@ func (a *application) poll(ctx context.Context) func() {
 	}
 }
 
-// newConnectors returns the drivers for the systems that this version can connect to.
-func newConnectors(cfg config.Config) (*ports.ConnectorRegistry, error) {
-	return ports.NewConnectorRegistry(
+// newPlugins returns the plugins that come with this version.
+func newPlugins(cfg config.Config) (*ports.PluginRegistry, error) {
+	return ports.NewPluginRegistry(
 		proxmox.New(cfg.ConnectorProxy),
 		tailscale.New(cfg.ConnectorProxy),
 		grafana.New(cfg.ConnectorProxy),
@@ -162,7 +164,7 @@ func newApplication(
 		return nil, err
 	}
 
-	registry, err := newConnectors(cfg)
+	registry, err := newPlugins(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -177,13 +179,15 @@ func newApplication(
 
 	hub, streams := events.New(), httpapi.NewEventStreams()
 	bookmarkService := bookmarks.New(bookmarks.Options{Store: store, Events: hub})
-	widgetService := widgets.New(store, hub)
+	widgetService := widgets.New(store, registry, hub)
 	connectors := telemetry.NewConnectors(telemetry.Options{
 		Store: store, Vault: secrets, Registry: registry, Events: hub, Log: stack.Logger,
 	})
 
 	health := system.New(db.pinger, store, sender, installation, stack.Logger)
-	embedService := embeds.New(embeds.Options{Store: store, Events: hub, Health: health, Log: stack.Logger})
+	embedService := embeds.New(embeds.Options{
+		Store: store, Events: hub, Health: health, Registry: registry, Log: stack.Logger,
+	})
 
 	updateService := updates.New(updates.Options{
 		Store: store,
@@ -237,6 +241,7 @@ func newApplication(
 
 	return &application{
 		api: api, streams: streams, scheduler: scheduler, connectors: connectors, updates: updateService,
+		plugins: registry,
 	}, nil
 }
 

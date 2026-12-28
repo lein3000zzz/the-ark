@@ -4,7 +4,7 @@ export interface Section {
   summary: string
 }
 
-/** The parts of the dashboard, in the order of the navigation. */
+/** The parts of the dashboard that this app has pages of its own for, in the order of the navigation. */
 export const SECTIONS: Section[] = [
   {
     slug: 'proxmox',

@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -38,19 +37,22 @@ type Options struct {
 	Store  ports.Store
 	Events Events
 	Health Health
-	Log    logging.Logger
+	// Registry has the plugins that bring the other kinds of embeds.
+	Registry *ports.PluginRegistry
+	Log      logging.Logger
 	// Now is time.Now unless set.
 	Now func() time.Time
 }
 
 // Service looks after the embeds.
 type Service struct {
-	store  ports.Store
-	events Events
-	health Health
-	log    logging.Logger
-	now    func() time.Time
-	shared sharedViews
+	store    ports.Store
+	events   Events
+	health   Health
+	registry *ports.PluginRegistry
+	log      logging.Logger
+	now      func() time.Time
+	shared   sharedViews
 }
 
 // New returns a Service.
@@ -59,14 +61,51 @@ func New(opts Options) *Service {
 		opts.Now = time.Now
 	}
 
-	return &Service{
-		store:  opts.Store,
-		events: opts.Events,
-		health: opts.Health,
-		log:    opts.Log.With("component", "embeds"),
-		now:    opts.Now,
-		shared: newSharedViews(),
+	if opts.Registry == nil {
+		// Without a plugin, nothing can go wrong.
+		opts.Registry, _ = ports.NewPluginRegistry()
 	}
+
+	return &Service{
+		store:    opts.Store,
+		events:   opts.Events,
+		health:   opts.Health,
+		registry: opts.Registry,
+		log:      opts.Log.With("component", "embeds"),
+		now:      opts.Now,
+		shared:   newSharedViews(),
+	}
+}
+
+// spec describes a kind of embed, if there is something that knows how to show it.
+func (s *Service) spec(kind domain.EmbedKind) (domain.EmbedSpec, bool) {
+	if spec, ok := domain.CoreEmbedSpec(kind); ok {
+		return spec, true
+	}
+
+	return s.registry.EmbedSpec(kind)
+}
+
+func (s *Service) normalize(embed domain.Embed) (domain.Embed, error) {
+	// An unknown kind has an empty spec, which fits none.
+	spec, _ := s.spec(embed.Kind)
+
+	return embed.Normalize(spec)
+}
+
+// normalizeOver is normalize for an embed that is here already. While what it shows stays, that is not
+// looked at again: its plugin may not be there, or be another version that wants something else. It
+// must be possible to turn it off all the same.
+func (s *Service) normalizeOver(before, embed domain.Embed) (domain.Embed, error) {
+	if embed.SourceID == before.SourceID && embed.Config.Equal(before.Config) {
+		return embed.NormalizeFrame()
+	}
+
+	if _, ok := s.spec(before.Kind); !ok {
+		return domain.Embed{}, domain.Invalid("the plugin for embeds of the kind %s is not there, so what this one shows cannot be changed", before.Kind)
+	}
+
+	return s.normalize(embed)
 }
 
 // List returns the embeds, the oldest first.
@@ -93,7 +132,7 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (domain.Embed, error) {
 func (s *Service) Create(
 	ctx context.Context, client domain.Client, actor uuid.UUID, embed domain.Embed,
 ) (domain.Embed, error) {
-	embed, err := embed.Normalize()
+	embed, err := s.normalize(embed)
 	if err != nil {
 		return domain.Embed{}, err
 	}
@@ -110,7 +149,7 @@ func (s *Service) Create(
 			return domain.Invalid("there can be at most %d embeds", domain.MaxEmbeds)
 		}
 
-		if err := checkSource(ctx, tx, embed, false); err != nil {
+		if err := s.checkSource(ctx, tx, embed, false); err != nil {
 			return err
 		}
 
@@ -147,14 +186,14 @@ func (s *Service) Update(
 		before := all[at]
 		embed.Kind = before.Kind
 
-		if embed, err = embed.Normalize(); err != nil {
+		if embed, err = s.normalizeOver(before, embed); err != nil {
 			return err
 		}
 
 		// What it is about may have been deleted since. That must not keep anyone from turning
 		// the embed off.
-		if embed.SourceID != before.SourceID || embed.Config.QueryID != before.Config.QueryID {
-			if err := checkSource(ctx, tx, embed, false); err != nil {
+		if embed.SourceID != before.SourceID || !embed.Config.SameSource(before.Config) {
+			if err := s.checkSource(ctx, tx, embed, false); err != nil {
 				return err
 			}
 		}
@@ -248,12 +287,12 @@ func (s *Service) Merge(ctx context.Context, tx ports.Store, embeds []domain.Emb
 	for _, embed := range embeds {
 		what := fmt.Sprintf("embed %q", embed.Title)
 
-		next, err := embed.Normalize()
+		next, err := s.normalize(embed)
 		if err != nil {
 			return domain.InvalidIn(what, err)
 		}
 
-		if err := checkSource(ctx, tx, next, true); err != nil {
+		if err := s.checkSource(ctx, tx, next, true); err != nil {
 			return domain.InvalidIn(what, err)
 		}
 
@@ -331,33 +370,47 @@ func indexOf(embeds []domain.Embed, id uuid.UUID) int {
 
 // checkSource says whether an embed can be about what it names. One from a file may name
 // something that is not here: it shows nothing until it is given something else.
-func checkSource(ctx context.Context, tx ports.Store, embed domain.Embed, mayBeGone bool) error {
-	wanted := embed.Kind.Connector()
-
+func (s *Service) checkSource(ctx context.Context, tx ports.Store, embed domain.Embed, mayBeGone bool) error {
 	if embed.Kind == domain.EmbedBookmarkStatus {
 		_, err := tx.Bookmark(ctx, embed.SourceID)
 
 		return sourceError(err, mayBeGone, "there is no such bookmark")
 	}
 
-	if wanted == "" {
+	if embed.Kind.Core() {
 		return nil
 	}
+
+	owner, _ := s.registry.OwnerOfEmbed(embed.Kind)
 
 	connector, err := tx.Connector(ctx, embed.SourceID)
 	if err != nil {
 		return sourceError(err, mayBeGone, "there is no such connector")
 	}
 
-	if connector.Kind != wanted {
-		return domain.Invalid("an embed of the kind %s needs a connector of the kind %s", embed.Kind, wanted)
+	if string(connector.Kind) != owner {
+		return domain.Invalid("an embed of the kind %s needs a connector of the kind %s", embed.Kind, owner)
 	}
 
-	if embed.Kind == domain.EmbedGrafanaMetric && !mayBeGone && !hasQuery(connector.Config, embed.Config.QueryID) {
-		return domain.Invalid("the connector has no metric with the id %q", embed.Config.QueryID)
+	sanitizer, ok := ports.Capable[ports.EmbedSanitizer](s.registry, owner, domain.CapabilityEmbeds)
+	if !ok || mayBeGone {
+		return nil
 	}
 
-	return nil
+	var refused error
+
+	if err := ports.Guarded(owner, func() {
+		refused = sanitizer.ValidateEmbedConfig(embed.Kind, connector.Config, embed.Config)
+	}); err != nil {
+		return err
+	}
+
+	var invalid *domain.InvalidError
+	if refused != nil && !errors.As(refused, &invalid) {
+		return domain.Invalid("%s", domain.CleanReason(refused.Error()))
+	}
+
+	return refused
 }
 
 func sourceError(err error, mayBeGone bool, reason string) error {
@@ -371,26 +424,6 @@ func sourceError(err error, mayBeGone bool, reason string) error {
 	default:
 		return nil
 	}
-}
-
-func hasQuery(config json.RawMessage, id string) bool {
-	var known struct {
-		Queries []struct {
-			ID string `json:"id"`
-		} `json:"queries"`
-	}
-
-	if err := json.Unmarshal(config, &known); err != nil {
-		return false
-	}
-
-	for _, query := range known.Queries {
-		if query.ID == id {
-			return true
-		}
-	}
-
-	return false
 }
 
 func newToken() string {
@@ -425,6 +458,10 @@ func audit(ctx context.Context, tx ports.AuditStore, entry domain.AuditEntry, em
 		if shown {
 			metadata[name] = true
 		}
+	}
+
+	if len(embed.Config.Fields) > 0 {
+		metadata["fields"] = embed.Config.Fields
 	}
 
 	if err := tx.AddAudit(ctx, entry.On(domain.TargetEmbed, embed.ID.String()).With(metadata)); err != nil {
