@@ -32,6 +32,18 @@ import (
 func openEmpty(t *testing.T) *postgres.DB {
 	t.Helper()
 
+	db := openBare(t)
+
+	_, err := db.Migrate(t.Context())
+	require.NoError(t, err)
+
+	return db
+}
+
+// openBare makes a database of its own for the test, without a schema.
+func openBare(t *testing.T) *postgres.DB {
+	t.Helper()
+
 	server := os.Getenv("ARK_TEST_DATABASE_URL")
 	if server == "" {
 		t.Skip("ARK_TEST_DATABASE_URL is not set")
@@ -59,9 +71,6 @@ func openEmpty(t *testing.T) *postgres.DB {
 	db, err := postgres.Connect(t.Context(), address.String())
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
-
-	_, err = db.Migrate(t.Context())
-	require.NoError(t, err)
 
 	return db
 }

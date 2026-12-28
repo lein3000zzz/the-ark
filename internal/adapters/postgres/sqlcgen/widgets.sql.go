@@ -13,9 +13,11 @@ import (
 )
 
 const createWidget = `-- name: CreateWidget :one
-INSERT INTO dashboard_widgets (id, kind, title, config, col_span, position)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, kind, title, config, col_span, position, created_at, updated_at
+INSERT INTO dashboard_widgets (
+    id, kind, title, config, col_span, position, board_id, grid_x, grid_y, grid_w, grid_h
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, kind, title, config, col_span, position, created_at, updated_at, board_id, grid_x, grid_y, grid_w, grid_h
 `
 
 type CreateWidgetParams struct {
@@ -25,6 +27,11 @@ type CreateWidgetParams struct {
 	Config   json.RawMessage
 	ColSpan  int32
 	Position int32
+	BoardID  string
+	GridX    int32
+	GridY    int32
+	GridW    int32
+	GridH    int32
 }
 
 func (q *Queries) CreateWidget(ctx context.Context, arg CreateWidgetParams) (DashboardWidget, error) {
@@ -35,6 +42,11 @@ func (q *Queries) CreateWidget(ctx context.Context, arg CreateWidgetParams) (Das
 		arg.Config,
 		arg.ColSpan,
 		arg.Position,
+		arg.BoardID,
+		arg.GridX,
+		arg.GridY,
+		arg.GridW,
+		arg.GridH,
 	)
 	var i DashboardWidget
 	err := row.Scan(
@@ -46,6 +58,11 @@ func (q *Queries) CreateWidget(ctx context.Context, arg CreateWidgetParams) (Das
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BoardID,
+		&i.GridX,
+		&i.GridY,
+		&i.GridW,
+		&i.GridH,
 	)
 	return i, err
 }
@@ -64,7 +81,7 @@ func (q *Queries) DeleteWidget(ctx context.Context, id uuid.UUID) (int64, error)
 }
 
 const listWidgets = `-- name: ListWidgets :many
-SELECT id, kind, title, config, col_span, position, created_at, updated_at FROM dashboard_widgets
+SELECT id, kind, title, config, col_span, position, created_at, updated_at, board_id, grid_x, grid_y, grid_w, grid_h FROM dashboard_widgets
 ORDER BY position, created_at, id
 `
 
@@ -86,6 +103,11 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]DashboardWidget, error) {
 			&i.Position,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BoardID,
+			&i.GridX,
+			&i.GridY,
+			&i.GridW,
+			&i.GridH,
 		); err != nil {
 			return nil, err
 		}
@@ -99,7 +121,7 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]DashboardWidget, error) {
 
 const placeWidget = `-- name: PlaceWidget :execrows
 UPDATE dashboard_widgets
-SET col_span = $2, position = $3
+SET col_span = $2, position = $3, grid_x = $4, grid_y = $5, grid_w = $6, grid_h = $7
 WHERE id = $1
 `
 
@@ -107,10 +129,22 @@ type PlaceWidgetParams struct {
 	ID       uuid.UUID
 	ColSpan  int32
 	Position int32
+	GridX    int32
+	GridY    int32
+	GridW    int32
+	GridH    int32
 }
 
 func (q *Queries) PlaceWidget(ctx context.Context, arg PlaceWidgetParams) (int64, error) {
-	result, err := q.db.Exec(ctx, placeWidget, arg.ID, arg.ColSpan, arg.Position)
+	result, err := q.db.Exec(ctx, placeWidget,
+		arg.ID,
+		arg.ColSpan,
+		arg.Position,
+		arg.GridX,
+		arg.GridY,
+		arg.GridW,
+		arg.GridH,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -119,25 +153,19 @@ func (q *Queries) PlaceWidget(ctx context.Context, arg PlaceWidgetParams) (int64
 
 const updateWidget = `-- name: UpdateWidget :one
 UPDATE dashboard_widgets
-SET title = $2, config = $3, col_span = $4, updated_at = now()
+SET title = $2, config = $3, updated_at = now()
 WHERE id = $1
-RETURNING id, kind, title, config, col_span, position, created_at, updated_at
+RETURNING id, kind, title, config, col_span, position, created_at, updated_at, board_id, grid_x, grid_y, grid_w, grid_h
 `
 
 type UpdateWidgetParams struct {
-	ID      uuid.UUID
-	Title   string
-	Config  json.RawMessage
-	ColSpan int32
+	ID     uuid.UUID
+	Title  string
+	Config json.RawMessage
 }
 
 func (q *Queries) UpdateWidget(ctx context.Context, arg UpdateWidgetParams) (DashboardWidget, error) {
-	row := q.db.QueryRow(ctx, updateWidget,
-		arg.ID,
-		arg.Title,
-		arg.Config,
-		arg.ColSpan,
-	)
+	row := q.db.QueryRow(ctx, updateWidget, arg.ID, arg.Title, arg.Config)
 	var i DashboardWidget
 	err := row.Scan(
 		&i.ID,
@@ -148,6 +176,11 @@ func (q *Queries) UpdateWidget(ctx context.Context, arg UpdateWidgetParams) (Das
 		&i.Position,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BoardID,
+		&i.GridX,
+		&i.GridY,
+		&i.GridW,
+		&i.GridH,
 	)
 	return i, err
 }

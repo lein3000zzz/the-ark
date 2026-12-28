@@ -1031,7 +1031,7 @@ export interface paths {
         put?: never;
         /**
          * Move and resize the widgets
-         * @description All of it or nothing.
+         * @description All of it or nothing. With a place on the grid for any widget, those named go there and the others make room. Without one, all are laid out row by row in the order of the list.
          */
         post: operations["reorder-widgets"];
         delete?: never;
@@ -2232,16 +2232,45 @@ export interface components {
             remember_device?: boolean;
         };
         WidgetBody: {
-            /** Format: int64 */
+            board_id: string;
+            /**
+             * Format: int64
+             * @description Its width in the four columns of older versions
+             */
             col_span: number;
             config: {
                 [key: string]: unknown;
             };
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: int64
+             * @description How many rows it takes
+             */
+            grid_h: number;
+            /**
+             * Format: int64
+             * @description How many columns it takes
+             */
+            grid_w: number;
+            /**
+             * Format: int64
+             * @description The first of the twelve columns it takes, from 0
+             */
+            grid_x: number;
+            /**
+             * Format: int64
+             * @description The first row it takes, from 0
+             */
+            grid_y: number;
             /** Format: uuid */
             id: string;
             kind: string;
+            /**
+             * Format: int64
+             * @description Its place in the order, by row and then by column
+             */
+            position: number;
             title: string;
             /** Format: date-time */
             updated_at: string;
@@ -2250,37 +2279,104 @@ export interface components {
             widgets: components["schemas"]["WidgetBody"][];
         };
         WidgetOrder: {
-            /** @description Those left out follow in the order they had */
+            /** @description Those left out make room for the others, or follow in the order they had */
             items: components["schemas"]["WidgetPlace"][];
         };
         WidgetPatchRequest: {
-            /** Format: int64 */
-            col_span: number;
+            /**
+             * Format: int64
+             * @description Its width in the four columns of older versions. The one it has keeps its width on the grid
+             */
+            col_span?: number;
             config?: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: int64
+             * @description How many rows it takes
+             */
+            grid_h?: number;
+            /**
+             * Format: int64
+             * @description How many columns it takes
+             */
+            grid_w?: number;
+            /**
+             * Format: int64
+             * @description The first of the twelve columns it takes, from 0
+             */
+            grid_x?: number;
+            /**
+             * Format: int64
+             * @description The first row it takes, from 0. Every widget moves up as far as it goes
+             */
+            grid_y?: number;
             title: string;
         };
         WidgetPlace: {
             /**
              * Format: int64
-             * @description Its new width
+             * @description Its new width in the four columns of older versions
              */
             col_span?: number;
+            /**
+             * Format: int64
+             * @description How many rows it takes
+             */
+            grid_h?: number;
+            /**
+             * Format: int64
+             * @description How many columns it takes
+             */
+            grid_w?: number;
+            /**
+             * Format: int64
+             * @description The first of the twelve columns it takes, from 0
+             */
+            grid_x?: number;
+            /**
+             * Format: int64
+             * @description The first row it takes, from 0. Every widget moves up as far as it goes
+             */
+            grid_y?: number;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description Its place in the order, for callers that do not know the grid. Without it, that in the list
+             */
+            position?: number;
         };
         WidgetRequest: {
             /**
              * Format: int64
-             * @description How many of the four columns it takes
-             * @default 1
+             * @description Its width in the four columns of older versions. grid_w goes before it
              */
-            col_span: number;
+            col_span?: number;
             /** @description What the widget shows. The fields depend on its kind */
             config?: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: int64
+             * @description How many rows it takes
+             */
+            grid_h?: number;
+            /**
+             * Format: int64
+             * @description How many columns it takes
+             */
+            grid_w?: number;
+            /**
+             * Format: int64
+             * @description The first of the twelve columns it takes, from 0
+             */
+            grid_x?: number;
+            /**
+             * Format: int64
+             * @description The first row it takes, from 0. Every widget moves up as far as it goes
+             */
+            grid_y?: number;
             /** @description system_health, bookmarks, connector_summary, or one of the widget_specs of a plugin */
             kind: string;
             title: string;
@@ -2293,12 +2389,12 @@ export interface components {
             default_col_span: number;
             /**
              * Format: int64
-             * @description The height of a new one on a grid of cells
+             * @description How many rows of the grid a new one takes
              */
             default_h: number;
             /**
              * Format: int64
-             * @description The width of a new one on a grid of cells
+             * @description How many of the twelve columns of the grid a new one takes
              */
             default_w: number;
             description: string;

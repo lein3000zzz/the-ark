@@ -76,6 +76,11 @@ type DashboardWidget struct {
 	Position  int32
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	BoardID   string
+	GridX     int32
+	GridY     int32
+	GridW     int32
+	GridH     int32
 }
 
 type Embed struct {

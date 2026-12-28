@@ -32,10 +32,10 @@ func (f *fixture) fill(t *testing.T) (domain.Bookmark, domain.Connector) {
 	_, err = f.widgets.List(ctx)
 	require.NoError(t, err)
 
-	_, err = f.widgets.Create(ctx, domain.Widget{
+	_, err = f.widgets.Create(ctx, domain.WidgetDraft{Widget: domain.Widget{
 		Kind: domain.WidgetBookmarks, Title: "Films", ColSpan: 2,
 		Config: json.RawMessage(`{"group":"Media","limit":8006,"ratio":0.5,"flags":[true,null]}`),
-	})
+	}})
 	require.NoError(t, err)
 
 	connector, err := f.connectors.Create(ctx, domain.Client{}, f.user.ID, "proxmox", telemetry.ConnectorInput{
@@ -142,6 +142,102 @@ func TestDashboardRoundTrip(t *testing.T) {
 	assert.NotContains(t, fmt.Sprintf("%+v", entries), "token")
 }
 
+func rectsOf(t *testing.T, f *fixture) (titles []string, rects []domain.GridRect) {
+	t.Helper()
+
+	list, err := f.widgets.List(t.Context())
+	require.NoError(t, err)
+
+	for _, widget := range list {
+		titles, rects = append(titles, widget.Title), append(rects, widget.Rect())
+	}
+
+	return titles, rects
+}
+
+func TestTheGridIsKept(t *testing.T) {
+	t.Parallel()
+
+	from, to := newFixture(t), newFixture(t)
+	from.fill(t)
+
+	list, err := from.widgets.List(t.Context())
+	require.NoError(t, err)
+
+	places := make([]domain.WidgetPlace, len(list))
+
+	for i, rect := range []domain.GridRect{{X: 5, Y: 0, W: 7, H: 2}, {X: 5, Y: 2, W: 7, H: 5}, {X: 0, Y: 0, W: 5, H: 7}} {
+		places[i] = domain.WidgetPlace{ID: list[i].ID, Grid: domain.GridWish{X: &rect.X, Y: &rect.Y, W: &rect.W, H: &rect.H}}
+	}
+
+	require.NoError(t, from.widgets.Reorder(t.Context(), places))
+
+	file := from.export(t)
+	assert.Contains(t, file, "board_id: default\n    grid_x: 0\n    grid_y: 0\n    grid_w: 5\n    grid_h: 7\n")
+
+	_, err = to.apply(t, file)
+	require.NoError(t, err)
+
+	titles, rects := rectsOf(t, to)
+	assert.Equal(t, []string{"Films", "System health", "Bookmarks"}, titles)
+	assert.Equal(t, []domain.GridRect{{X: 0, Y: 0, W: 5, H: 7}, {X: 5, Y: 0, W: 7, H: 2}, {X: 5, Y: 2, W: 7, H: 5}}, rects)
+	assert.Equal(t, content(t, file), content(t, to.export(t)))
+}
+
+// Files from before there was a grid say how many of four columns a widget takes, in order.
+func TestOlderLayoutsArePutOnTheGrid(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+
+	_, err := f.apply(t, `version: 1
+widgets:
+  - {kind: system_health, title: Health, col_span: 1}
+  - {kind: bookmarks, title: Links, col_span: 3}
+  - {kind: proxmox_overview, title: Home, col_span: 2}
+  - {kind: bookmarks, title: Wide, col_span: 4}
+`)
+	require.NoError(t, err)
+
+	titles, rects := rectsOf(t, f)
+	assert.Equal(t, []string{"Health", "Links", "Home", "Wide"}, titles)
+	assert.Equal(t, []domain.GridRect{
+		{X: 0, Y: 0, W: 3, H: 3}, {X: 3, Y: 0, W: 9, H: 4}, {X: 0, Y: 4, W: 6, H: 4}, {X: 0, Y: 8, W: 12, H: 4},
+	}, rects)
+
+	// By numbers, and one with a place among others without.
+	_, err = f.apply(t, `version: 1
+widgets:
+  - {kind: bookmarks, title: Second, position: 1, col_span: 2}
+  - {kind: bookmarks, title: First, position: 0, col_span: 2}
+`)
+	require.NoError(t, err)
+
+	titles, _ = rectsOf(t, f)
+	assert.Equal(t, []string{"First", "Second"}, titles)
+
+	_, err = f.apply(t, `version: 1
+widgets:
+  - {kind: bookmarks, title: Free, col_span: 2}
+  - {kind: bookmarks, title: Placed, grid_x: 0, grid_y: 5, grid_w: 8, grid_h: 3}
+`)
+	require.NoError(t, err)
+
+	titles, rects = rectsOf(t, f)
+	assert.Equal(t, []string{"Placed", "Free"}, titles)
+	assert.Equal(t, []domain.GridRect{{X: 0, Y: 0, W: 8, H: 3}, {X: 0, Y: 3, W: 6, H: 4}}, rects)
+
+	for _, bad := range []string{
+		"grid_x: 9, grid_y: 0, grid_w: 6", "grid_w: 1", "grid_h: 13", "grid_x: 3", "grid_x: 0, grid_y: -1", "board_id: other",
+	} {
+		var invalid *domain.InvalidError
+
+		_, err := f.apply(t, "version: 1\nwidgets:\n  - {kind: bookmarks, title: Bad, "+bad+"}\n")
+		require.ErrorAs(t, err, &invalid, bad)
+		assert.Contains(t, invalid.Reason, `widget "Bad"`)
+	}
+}
+
 // How a widget looks is kept, and it stays about the same connector where that has another ID.
 func TestWidgetsStayAboutTheirConnector(t *testing.T) {
 	t.Parallel()
@@ -155,9 +251,9 @@ func TestWidgetsStayAboutTheirConnector(t *testing.T) {
 	config := `{"density":"detailed","guest_filter":"all","max_items":10,"show_nodes":false,"connector_id":%q}`
 
 	for _, id := range []string{there.ID.String(), gone, "odd"} {
-		_, err := from.widgets.Create(t.Context(), domain.Widget{
+		_, err := from.widgets.Create(t.Context(), domain.WidgetDraft{Widget: domain.Widget{
 			Kind: "proxmox_overview", Title: "Home", Config: json.RawMessage(fmt.Sprintf(config, id)),
-		})
+		}})
 		require.NoError(t, err)
 	}
 

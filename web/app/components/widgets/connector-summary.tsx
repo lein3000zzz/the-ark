@@ -40,7 +40,7 @@ export function ConnectorSummary({ connectors, summaries, config }: ConnectorSum
       {connectors.map((connector) => (
         <li
           key={connector.id}
-          className={`grid content-start gap-1 ${item && `${item} first:pt-0 last:pb-0`}`}
+          className={`grid grid-cols-[minmax(0,1fr)] content-start gap-1 ${item && `${item} first:pt-0 last:pb-0`}`}
         >
           <Connector
             connector={connector}

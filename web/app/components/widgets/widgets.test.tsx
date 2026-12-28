@@ -325,10 +325,18 @@ describe('DisplaySettings', () => {
   })
 })
 
+const place = (grid_x: number, grid_y: number, grid_w: number, grid_h: number) => ({
+  grid_x,
+  grid_y,
+  grid_w,
+  grid_h,
+})
+
 describe('WidgetGrid', () => {
   const widgets = [
-    { id: 'a', kind: 'system_health', title: 'Health', col_span: 1 },
-    { id: 'b', kind: 'bookmarks', title: 'Links', col_span: 3 },
+    { id: 'c', kind: 'connector_summary', title: 'Systems', ...place(0, 4, 12, 3) },
+    { id: 'b', kind: 'bookmarks', title: 'Links', ...place(3, 0, 9, 4) },
+    { id: 'a', kind: 'system_health', title: 'Health', ...place(0, 0, 3, 3) },
   ] as WidgetBody[]
   const grid = (editing: boolean) =>
     render(
@@ -342,22 +350,45 @@ describe('WidgetGrid', () => {
       />,
     )
 
-  it('lays the widgets out by their width', () => {
+  it('has every widget in its cells already on the server', () => {
     const html = grid(false)
 
-    expect(html).toContain('xl:col-span-3')
+    expect(html).toContain('--column:1 / span 3;--row:1 / span 3')
+    expect(html).toContain('--column:4 / span 9;--row:1 / span 4')
+    expect(html).toContain('--column:1 / span 12;--row:5 / span 3')
     expect(html).toContain('<p>system_health</p>')
-    expect(html).not.toContain('Move Health')
-    expect(html).toContain('href="/embeds?new=bookmarks"')
-    expect(html).toContain('aria-label="Share or embed Links"')
   })
 
-  it('can be arranged with buttons alone', () => {
+  it('has them in the order in which they are read', () => {
+    const titles = [...grid(false).matchAll(/id="widget-(\w)"/g)].map(([, id]) => id)
+
+    expect(titles).toEqual(['a', 'b', 'c'])
+  })
+
+  it('shows nothing of the editor to whoever only looks', () => {
+    const html = grid(false)
+
+    expect(html).not.toMatch(/Arrange|Resize|Edit |popover|data-editing|touch-none/)
+    expect(html).toContain('href="/embeds?new=bookmarks"')
+    expect(html).toContain('aria-label="Share or embed Links"')
+    expect(html).not.toContain('Share or embed Systems')
+  })
+
+  it('has a handle for the pointer and one for the keys on every widget', () => {
     const html = grid(true)
 
-    expect(html).toContain('aria-label="Move Health left" aria-disabled="true"')
-    expect(html).toContain('aria-label="Move Health right" aria-disabled="false"')
-    expect(html).toContain('aria-label="3 columns" aria-pressed="true"')
-    expect(html).toContain('draggable="true"')
+    for (const title of ['Health', 'Links', 'Systems']) {
+      expect(html).toContain(`aria-label="Arrange ${title}"`)
+      expect(html).toContain(`aria-label="Resize ${title}"`)
+      expect(html).toContain(`aria-label="Edit ${title}"`)
+    }
+
+    for (const label of ['Move left', 'Move up', 'Narrower', 'Taller']) {
+      expect(html).toContain(`aria-label="${label}"`)
+    }
+
+    expect(html.match(/popover="auto"/g)).toHaveLength(1)
+    expect(html).toContain('data-editing="true"')
+    expect(html).not.toContain('Share or embed')
   })
 })

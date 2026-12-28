@@ -69,7 +69,11 @@ function Overview({ summary, lists, display, page }: OverviewProps) {
     <>
       {settings.show_meters && (
         <div
-          className={`grid items-end gap-3 ${density === 'detailed' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+          className={`grid items-end gap-3 ${
+            density === 'detailed'
+              ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))]'
+              : 'grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]'
+          }`}
         >
           <Meter label="CPU" percent={summary.cpu_pct} />
           <Meter

@@ -1,36 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { HistoryBody, WidgetBody } from '~/api/client'
+import type { HistoryBody } from '~/api/client'
 
 import { formatShare, formatTick, lonely, mean, metricOf } from './chart'
 import { filterCommands, fits, kindLabel } from './commands'
 import { toggledLayoutPath } from './edit-layout'
-import { move, placesOf, resize } from './layout'
 import { isPath, webAddress } from './links'
-
-const widget = (id: string, col_span = 1) => ({ id, col_span }) as WidgetBody
-
-describe('layout', () => {
-  it('moves one thing and keeps the rest in order', () => {
-    const list = ['a', 'b', 'c', 'd']
-
-    expect(move(list, 0, 2)).toEqual(['b', 'c', 'a', 'd'])
-    expect(move(list, 3, 0)).toEqual(['d', 'a', 'b', 'c'])
-    expect(move(list, 1, 99)).toEqual(['a', 'c', 'd', 'b'])
-    expect(move(list, 0, -1)).toBe(list)
-    expect(move(list, 9, 0)).toBe(list)
-  })
-
-  it('keeps a width within the grid', () => {
-    const widgets = [widget('a'), widget('b', 2)]
-
-    expect(placesOf(resize(widgets, 'b', 9))).toEqual([
-      { id: 'a', col_span: 1 },
-      { id: 'b', col_span: 4 },
-    ])
-    expect(placesOf(resize(widgets, 'b', 0))[1]).toEqual({ id: 'b', col_span: 1 })
-  })
-})
 
 describe('links', () => {
   it.each(['https://nas.example.com/', 'http://10.0.0.5:8080/x?y#z'])('opens %s', (address) => {

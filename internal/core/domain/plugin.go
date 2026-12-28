@@ -119,8 +119,8 @@ type WidgetSpec struct {
 	Title          string     `json:"title"`
 	Description    string     `json:"description"`
 	DefaultColSpan int        `json:"default_col_span" minimum:"1" maximum:"4" doc:"How many of the four columns a new one takes"`
-	DefaultW       int        `json:"default_w" doc:"The width of a new one on a grid of cells"`
-	DefaultH       int        `json:"default_h" doc:"The height of a new one on a grid of cells"`
+	DefaultW       int        `json:"default_w" minimum:"2" maximum:"12" doc:"How many of the twelve columns of the grid a new one takes"`
+	DefaultH       int        `json:"default_h" minimum:"2" maximum:"12" doc:"How many rows of the grid a new one takes"`
 	// RequiresConnector says that there is nothing to show before the plugin has a connector.
 	RequiresConnector bool `json:"requires_connector"`
 }
@@ -333,7 +333,7 @@ func (m *PluginManifest) normalizeWidgets() error {
 			return InvalidIn(what, err)
 		}
 
-		spec.DefaultW, spec.DefaultH = max(spec.DefaultW, 1), max(spec.DefaultH, 1)
+		spec.DefaultW, spec.DefaultH = spec.GridSize()
 		specs = append(specs, spec)
 	}
 

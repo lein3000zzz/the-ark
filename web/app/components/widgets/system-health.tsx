@@ -53,7 +53,7 @@ export function SystemHealth({ health: loaded, installation, config }: SystemHea
   }, [refresh])
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {/* Only the state is announced, not every new time. */}
       <div className="flex flex-wrap items-center gap-2">
         <output>
