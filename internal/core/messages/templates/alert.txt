@@ -1,0 +1,12 @@
+{{.Title}}
+
+{{.Lead}}
+{{range .Items}}
+[{{.Label}}] {{.Title}}
+{{range .Facts}}{{.Name}}: {{.Value}}
+{{end}}{{if .Detail}}{{.Detail}}
+{{end}}{{else}}{{if .Text}}
+{{.Text}}
+{{end}}{{end}}{{if .URL}}
+Open: {{.URL}}
+{{end -}}

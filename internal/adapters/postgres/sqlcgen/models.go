@@ -9,7 +9,104 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AlertChannel struct {
+	ID           uuid.UUID
+	Kind         string
+	Name         string
+	Enabled      bool
+	Config       json.RawMessage
+	SealedSecret string
+	LastError    string
+	LastSentAt   *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type AlertDelivery struct {
+	ID            uuid.UUID
+	IncidentID    *uuid.UUID
+	ChannelID     uuid.UUID
+	EventType     string
+	Severity      string
+	GroupKey      string
+	Payload       json.RawMessage
+	Status        string
+	Attempts      int32
+	NextAttemptAt time.Time
+	LastError     string
+	CreatedAt     time.Time
+	SentAt        *time.Time
+}
+
+type AlertIncident struct {
+	ID           uuid.UUID
+	RuleID       *uuid.UUID
+	RuleName     string
+	Severity     string
+	SourceKind   string
+	SourceID     *uuid.UUID
+	SourceName   string
+	Entity       string
+	EntityLabel  string
+	Status       string
+	Summary      string
+	Detail       string
+	StartedAt    time.Time
+	ResolvedAt   *time.Time
+	ExternalRefs json.RawMessage
+}
+
+type AlertMute struct {
+	ID         uuid.UUID
+	Scope      string
+	SourceKind string
+	SourceID   *uuid.UUID
+	UntilAt    time.Time
+	CreatedAt  time.Time
+}
+
+type AlertRule struct {
+	ID                 uuid.UUID
+	Name               string
+	Enabled            bool
+	Severity           string
+	RuleType           string
+	TargetScope        string
+	SourceKind         string
+	ConnectorKind      string
+	SourceID           *uuid.UUID
+	SignalKey          string
+	EntityPattern      string
+	Config             json.RawMessage
+	ChannelIds         []uuid.UUID
+	StarterKey         string
+	MutedUntil         *time.Time
+	MuteUntilRecovered bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type AlertState struct {
+	RuleID             uuid.UUID
+	SourceKind         string
+	SourceID           uuid.UUID
+	Entity             string
+	State              string
+	FirstBadAt         *time.Time
+	LastEvalAt         time.Time
+	BadSamples         int32
+	LastValue          pgtype.Float8
+	LastLabel          string
+	LastReason         string
+	ActiveIncidentID   *uuid.UUID
+	MutedUntil         *time.Time
+	MuteUntilRecovered bool
+	LastNotifiedAt     *time.Time
+	LastExpiryBucket   int32
+}
 
 type AuditLog struct {
 	ID            int64
@@ -50,6 +147,7 @@ type Bookmark struct {
 	Position           int32
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	ProbeAssertions    json.RawMessage
 }
 
 type Connector struct {
@@ -122,6 +220,14 @@ type SystemSetting struct {
 	UpdatedAt time.Time
 }
 
+type TelegramLinkToken struct {
+	TokenHash string
+	ChannelID uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
 type TelemetryRollupsHourly struct {
 	SourceKind  string
 	SourceID    uuid.UUID
@@ -153,6 +259,18 @@ type TrustedDevice struct {
 	ExpiresAt  time.Time
 	LastUsedAt time.Time
 	CreatedAt  time.Time
+}
+
+type UptimeDaily struct {
+	SourceKind      string
+	SourceID        uuid.UUID
+	Day             pgtype.Date
+	SamplesTotal    int32
+	SamplesOk       int32
+	SamplesDegraded int32
+	SamplesError    int32
+	LatencySumMs    float64
+	LatencyCount    int32
 }
 
 type User struct {

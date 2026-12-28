@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -72,7 +73,12 @@ func TestReadPassword(t *testing.T) {
 func TestThePluginsThatComeAlong(t *testing.T) {
 	t.Parallel()
 
-	registry, err := newPlugins(config.Config{})
+	registry, err := newPlugins(config.Config{}, nil, nil, logging.Noop())
 	require.NoError(t, err)
 	assert.Equal(t, []domain.ConnectorKind{"proxmox", "tailscale", "grafana", "cliproxy"}, registry.ConnectorKinds())
+
+	for _, id := range []string{"telegram", "email", "webhook"} {
+		_, ok := registry.AlertChannel(id)
+		assert.True(t, ok, id)
+	}
 }

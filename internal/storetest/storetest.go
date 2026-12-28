@@ -43,6 +43,27 @@ func Run(t *testing.T, open func(t *testing.T) ports.Store) {
 		"rollups":        testRollups,
 		"rollup race":    testRollupRace,
 		"retention":      testRetention,
+
+		"probe assertions":    testProbeAssertions,
+		"snapshot pages":      testSnapshotPages,
+		"uptime":              testUptime,
+		"uptime race":         testUptimeRace,
+		"alert channels":      testAlertChannels,
+		"alert rules":         testAlertRules,
+		"alert states":        testAlertStates,
+		"alert incidents":     testAlertIncidents,
+		"alert incident list": testAlertIncidentList,
+		"alert refs":          testAlertRefs,
+		"alert refs race":     testAlertRefsRace,
+		"alert deliveries":    testAlertDeliveries,
+		"alert mutes":         testAlertMutes,
+		"alert link tokens":   testAlertLinkTokens,
+		"alert link race":     testAlertLinkRace,
+		"alert lock race":     testAlertLockRace,
+		"alert cascades":      testAlertCascades,
+		"alert retention":     testAlertRetention,
+		"alert transactions":  testAlertTransactions,
+		"alert copies":        testAlertCopies,
 	}
 
 	for name, test := range tests {

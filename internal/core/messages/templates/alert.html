@@ -1,0 +1,13 @@
+{{template "head" .}}<p style="margin:0 0 4px;font-size:20px;font-weight:600;word-break:break-word">{{.Title}}</p>
+<p style="margin:0 0 20px">{{.Lead}}</p>
+{{range .Items}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;border:1px solid #d4d4d4"><tr><td style="padding:12px 14px">
+<p style="margin:0 0 6px;font-size:12px;font-weight:600"><span style="display:inline-block;padding:1px 7px;border:1px solid #0a0a0a;{{if .Loud}}background:#0a0a0a;color:#ffffff{{else}}color:#0a0a0a{{end}}">{{.Label}}</span></p>
+<p style="margin:0 0 6px;font-weight:600;word-break:break-word">{{.Title}}</p>
+{{if .Detail}}<p style="margin:0 0 6px;white-space:pre-line;word-break:break-word">{{.Detail}}</p>
+{{end}}<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px">
+{{range .Facts}}<tr><td style="padding:2px 16px 2px 0;color:#6b6b6b;white-space:nowrap">{{.Name}}</td><td style="word-break:break-word">{{.Value}}</td></tr>
+{{end}}</table>
+</td></tr></table>
+{{else}}{{if .Text}}<p style="margin:0 0 20px;white-space:pre-line;word-break:break-word">{{.Text}}</p>
+{{end}}{{end}}{{if .URL}}<p style="margin:20px 0 0"><a href="{{.URL}}" style="display:inline-block;padding:9px 16px;border:1px solid #0a0a0a;color:#0a0a0a;text-decoration:none;font-weight:600">Open</a></p>
+{{end}}{{template "foot" .}}

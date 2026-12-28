@@ -49,6 +49,17 @@ type state struct {
 	embeds     map[uuid.UUID]domain.Embed
 	snapshots  []domain.Snapshot
 	rollups    map[rollupKey]domain.Rollup
+	uptime     map[uptimeKey]domain.UptimeDay
+
+	alertChannels   map[uuid.UUID]domain.AlertChannel
+	alertRules      map[uuid.UUID]domain.AlertRule
+	alertStates     map[stateKey]domain.AlertState
+	alertIncidents  map[uuid.UUID]domain.AlertIncident
+	alertDeliveries map[uuid.UUID]domain.AlertDelivery
+	alertMutes      map[uuid.UUID]domain.AlertMute
+	// linkTokens go by their hashes.
+	linkTokens map[string]linkToken
+
 	// lastSnapshot is the ID of the last one stored. It goes on when snapshots are removed.
 	lastSnapshot int64
 }
@@ -68,6 +79,15 @@ func (s *state) clone() *state {
 		embeds:     maps.Clone(s.embeds),
 		snapshots:  slices.Clone(s.snapshots),
 		rollups:    maps.Clone(s.rollups),
+		uptime:     maps.Clone(s.uptime),
+
+		alertChannels:   maps.Clone(s.alertChannels),
+		alertRules:      maps.Clone(s.alertRules),
+		alertStates:     maps.Clone(s.alertStates),
+		alertIncidents:  maps.Clone(s.alertIncidents),
+		alertDeliveries: maps.Clone(s.alertDeliveries),
+		alertMutes:      maps.Clone(s.alertMutes),
+		linkTokens:      maps.Clone(s.linkTokens),
 
 		lastSnapshot: s.lastSnapshot,
 	}
@@ -92,6 +112,15 @@ func New() *Store {
 		widgets:    map[uuid.UUID]domain.Widget{},
 		embeds:     map[uuid.UUID]domain.Embed{},
 		rollups:    map[rollupKey]domain.Rollup{},
+		uptime:     map[uptimeKey]domain.UptimeDay{},
+
+		alertChannels:   map[uuid.UUID]domain.AlertChannel{},
+		alertRules:      map[uuid.UUID]domain.AlertRule{},
+		alertStates:     map[stateKey]domain.AlertState{},
+		alertIncidents:  map[uuid.UUID]domain.AlertIncident{},
+		alertDeliveries: map[uuid.UUID]domain.AlertDelivery{},
+		alertMutes:      map[uuid.UUID]domain.AlertMute{},
+		linkTokens:      map[string]linkToken{},
 	}}
 }
 

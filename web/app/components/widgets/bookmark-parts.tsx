@@ -20,7 +20,7 @@ export interface BookmarkProps {
   onEdit: () => void
   onHistory: () => void
   onProbed: () => void
-  /** More buttons, for while the overview is rearranged. */
+  /** More buttons: those to move it while the overview is rearranged, or else its bell. */
   children: ReactNode
 }
 
@@ -79,6 +79,17 @@ export function Buttons({ bookmark, busy, onProbe, onEdit, onHistory, children }
       </IconButton>
     </>
   )
+}
+
+/** Why a service is not well. What was expected of its answer is most often the reason already. */
+export function Reason({ last }: { last: BookmarkBody['last'] }) {
+  const reasons = new Set([last?.reason, last?.assertion_error].filter(Boolean))
+
+  return [...reasons].map((reason) => (
+    <p key={reason} className="text-xs break-words text-destructive">
+      {reason}
+    </p>
+  ))
 }
 
 /** The latency of the last checks, once there are two of them. */

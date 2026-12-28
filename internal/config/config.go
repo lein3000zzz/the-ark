@@ -89,6 +89,10 @@ type Config struct {
 	// ConnectorProxy is what the connectors go through to the systems they read from, or nil.
 	ConnectorProxy *url.URL
 
+	// AlertGroupWindow is how long an alert waits for others that belong into the same message, or 0 for
+	// the usual time. No variable sets it: it is for tests, which cannot wait that long.
+	AlertGroupWindow time.Duration
+
 	// UpdateCheckInterval is how often to look for a new release by itself, or 0 for never.
 	UpdateCheckInterval time.Duration
 	// GitHubRepo is where the releases are, as owner/name. The token is for a private one.

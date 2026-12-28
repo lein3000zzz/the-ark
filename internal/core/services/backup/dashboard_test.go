@@ -104,7 +104,7 @@ func TestDashboardRoundTrip(t *testing.T) {
 
 	result, err := to.apply(t, file)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"mail", "bookmarks", "connectors", "widgets", "security"}, result.Sections)
+	assert.Equal(t, []string{"mail", "connectors", "bookmarks", "widgets", "security"}, result.Sections)
 	assert.Equal(t, []string{"Home"}, result.IncompleteConnectors)
 
 	for _, kind := range []domain.EventKind{

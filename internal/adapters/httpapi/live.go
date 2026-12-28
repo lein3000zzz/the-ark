@@ -46,6 +46,9 @@ type LiveResync struct{}
 // LiveUpdate is the data of an update.changed event: none.
 type LiveUpdate struct{}
 
+// LiveAlerts is the data of an alert.changed event: none.
+type LiveAlerts struct{}
+
 // LiveEvents has a field for each event of the stream: its name, and the type of its data.
 type LiveEvents struct {
 	BookmarkProbe     LiveProbe    `json:"bookmark.probe"`
@@ -55,6 +58,7 @@ type LiveEvents struct {
 	WidgetChanged     LiveChange   `json:"widget.changed"`
 	EmbedChanged      LiveChange   `json:"embed.changed"`
 	UpdateChanged     LiveUpdate   `json:"update.changed" doc:"There is another release, or an update moved on: ask for the status of updates again"`
+	AlertChanged      LiveAlerts   `json:"alert.changed" doc:"Something fired, is over or was muted, or a rule or channel changed: ask for the alerts again"`
 	Resync            LiveResync   `json:"resync" doc:"Events were left out: load everything again"`
 }
 

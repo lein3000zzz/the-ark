@@ -181,6 +181,11 @@ func (s *Service) sync(ctx context.Context) (record jobRecord, updaterErr, err e
 				"from": next.PreviousVersion, "to": next.TargetVersion,
 				"result": string(next.State), "reason": domain.CleanReason(next.Message),
 			}))
+
+		if next.State != domain.UpdateSucceeded {
+			s.tell(ctx, domain.ArkUpdateFailed, "The update to "+next.TargetVersion+" did not work", next.Message)
+		}
+
 		s.poke()
 	}
 

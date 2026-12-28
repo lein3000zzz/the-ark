@@ -33,8 +33,20 @@ func (s *Connectors) Signals(ctx context.Context, id uuid.UUID) ([]domain.Signal
 		return nil, err
 	}
 
-	extractor, ok := ports.Capable[ports.SignalExtractor](s.registry, string(connector.Kind), domain.CapabilitySignals)
-	if !ok || snapshot == nil || snapshot.Status == domain.StatusError {
+	if snapshot == nil {
+		return []domain.Signal{}, nil
+	}
+
+	return ExtractSignals(s.registry, connector, *snapshot)
+}
+
+// ExtractSignals has the plugin of a connector find the signals in a snapshot of it. There are none in
+// one of a system that did not answer.
+func ExtractSignals(
+	registry *ports.PluginRegistry, connector domain.Connector, snapshot domain.Snapshot,
+) ([]domain.Signal, error) {
+	extractor, ok := ports.Capable[ports.SignalExtractor](registry, string(connector.Kind), domain.CapabilitySignals)
+	if !ok || snapshot.Status == domain.StatusError {
 		return []domain.Signal{}, nil
 	}
 

@@ -147,6 +147,10 @@ func (f *fixture) bookmark(t *testing.T, title, group string) domain.Bookmark {
 	bookmark, err := f.store.CreateBookmark(t.Context(), domain.Bookmark{
 		ID: uuid.New(), Title: title, Group: group, URL: "https://films.lan:8443/?key=abc", Description: "In the basement",
 		Icon: "https://icons.lan/a.png", Probe: domain.Probe{Type: domain.ProbeTCP, Target: "10.0.0.7:32400"},
+		ProbeAssertions: domain.ProbeAssertions{
+			ExpectedStatuses: []int{299}, BodyContains: "canary", JSONPath: "canary.ok", JSONOp: domain.JSONEq, JSONValue: "canary",
+			HeaderName: "X-Canary", HeaderContains: "canary",
+		},
 	})
 	require.NoError(t, err)
 
@@ -213,7 +217,8 @@ const (
 
 // bookmarkPayload is all that a probe can have in it, and more.
 const bookmarkPayload = `{"status_code":200,"http_status":200,"tls_expires_at":"2031-02-03T04:05:06Z",
-	"reason":"canary at 10.0.0.7:32400","tls_issuer":"canary","address":"10.0.0.7"}`
+	"reason":"canary at 10.0.0.7:32400","tls_issuer":"canary","address":"10.0.0.7",
+	"assertions_passed":false,"assertion_error":"body does not contain \"canary\""}`
 
 // certificate is what is known of a service's certificate, and of its answer.
 var certificate = []string{"tls", "2031", "status_code", "http_status", "uptime"}
@@ -221,7 +226,7 @@ var certificate = []string{"tls", "2031", "status_code", "http_status", "uptime"
 // private is what no embed may ever give away, however it is set up.
 var private = []string{
 	"canary", "Private name", "10.0.0.", "100.64.", "fd7a", "ts.net", "@", "sk-", "sum(", ":8006", ".lan:8006",
-	"dial tcp", "refused", "basement", "32400", "mem_host", "7654321",
+	"dial tcp", "refused", "basement", "32400", "mem_host", "7654321", "assertion", "Canary",
 }
 
 func assertPrivate(t *testing.T, shown string, more ...string) {
@@ -371,6 +376,39 @@ func TestWhatAnEmbedMayShow(t *testing.T) {
 		Kind: domain.EmbedBookmarkStatus, SourceID: film.ID, Config: domain.EmbedConfig{ShowLinks: true},
 	}))
 	assert.Empty(t, view.Bookmarks.Items[0].URL)
+}
+
+// What a probe expects, and what it found instead, is for those who are signed in.
+func TestAssertionsAreNotForStrangers(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	film := f.bookmark(t, "Films", "Media")
+
+	for _, embed := range []domain.Embed{
+		{Kind: domain.EmbedBookmarks, Config: domain.EmbedConfig{ShowLinks: true, GroupName: "Media", BadgeLabel: "Links"}},
+		{Kind: domain.EmbedBookmarkStatus, SourceID: film.ID, Config: domain.EmbedConfig{ShowLinks: true, BadgeLabel: "Film"}},
+	} {
+		saved := f.add(t, embed)
+
+		updates, err := f.Watch(t.Context(), saved.Token)
+		require.NoError(t, err)
+
+		<-updates
+
+		for _, status := range []domain.Status{domain.StatusDegraded, domain.StatusError, domain.StatusOK} {
+			f.record(t, domain.SourceBookmark, film.ID, status, bookmarkPayload, nil)
+
+			view, shown := f.show(t, saved)
+			assertPrivate(t, shown, "status_code", "expected_statuses")
+			assert.Equal(t, "https://films.lan:8443/?key=abc", view.Bookmarks.Items[0].URL, "the link was asked for")
+			assert.Equal(t, string(status), view.Bookmarks.Items[0].Status)
+		}
+
+		raw, err := json.Marshal(embedtest.Wire((<-updates).View))
+		require.NoError(t, err)
+		assertPrivate(t, string(raw), "status_code", "expected_statuses")
+	}
 }
 
 // A failure is a status and nothing else, and what is not known is not made up.

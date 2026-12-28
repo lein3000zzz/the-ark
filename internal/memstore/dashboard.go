@@ -21,6 +21,12 @@ type rollupKey struct {
 	bucket int64
 }
 
+type uptimeKey struct {
+	kind domain.SourceKind
+	id   uuid.UUID
+	day  int64
+}
+
 func get[T any](from map[uuid.UUID]T, id uuid.UUID) (T, error) {
 	value, ok := from[id]
 	if !ok {
@@ -49,16 +55,21 @@ func (m *Store) LockBookmarks(context.Context) error { return nil }
 func (m *Store) Bookmarks(context.Context) ([]domain.Bookmark, error) {
 	defer m.lock()()
 
-	return slices.SortedFunc(maps.Values(m.s.bookmarks), func(a, b domain.Bookmark) int {
+	return clones(cloneBookmark, slices.SortedFunc(maps.Values(m.s.bookmarks), func(a, b domain.Bookmark) int {
 		return cmp.Or(cmp.Compare(a.Position, b.Position), a.CreatedAt.Compare(b.CreatedAt), compareIDs(a.ID, b.ID))
-	}), nil
+	})), nil
 }
 
 // Bookmark finds a bookmark by its ID.
 func (m *Store) Bookmark(_ context.Context, id uuid.UUID) (domain.Bookmark, error) {
 	defer m.lock()()
 
-	return get(m.s.bookmarks, id)
+	bookmark, err := get(m.s.bookmarks, id)
+	if err != nil {
+		return domain.Bookmark{}, err
+	}
+
+	return cloneBookmark(bookmark), nil
 }
 
 // LockBookmark is Bookmark, as transactions run one after another.
@@ -76,9 +87,9 @@ func (m *Store) CreateBookmark(_ context.Context, bookmark domain.Bookmark) (dom
 
 	bookmark.CreatedAt = time.Now()
 	bookmark.UpdatedAt = bookmark.CreatedAt
-	m.s.bookmarks[bookmark.ID] = bookmark
+	m.s.bookmarks[bookmark.ID] = cloneBookmark(bookmark)
 
-	return bookmark, nil
+	return cloneBookmark(bookmark), nil
 }
 
 // UpdateBookmark replaces everything but the position.
@@ -91,9 +102,9 @@ func (m *Store) UpdateBookmark(_ context.Context, bookmark domain.Bookmark) (dom
 	}
 
 	bookmark.Position, bookmark.CreatedAt, bookmark.UpdatedAt = saved.Position, saved.CreatedAt, time.Now()
-	m.s.bookmarks[bookmark.ID] = bookmark
+	m.s.bookmarks[bookmark.ID] = cloneBookmark(bookmark)
 
-	return bookmark, nil
+	return cloneBookmark(bookmark), nil
 }
 
 // PlaceBookmark moves a bookmark.

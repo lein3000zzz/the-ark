@@ -4,6 +4,342 @@
  */
 
 export interface paths {
+    "/api/v1/alerts/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where alerts go */
+        get: operations["list-alert-channels"];
+        put?: never;
+        /** Add a channel */
+        post: operations["create-alert-channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a channel's settings
+         * @description With other credentials, a chat has to be linked again.
+         */
+        put: operations["update-alert-channel"];
+        post?: never;
+        /**
+         * Remove a channel
+         * @description A rule that was for this channel alone goes to every channel from then on.
+         */
+        delete: operations["delete-alert-channel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/channels/{id}/telegram/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an address that links the chat of whoever opens it
+         * @description It works once, for ten minutes.
+         */
+        post: operations["link-telegram-chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/channels/{id}/telegram/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Have a channel forget its chat */
+        post: operations["unlink-telegram-chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test to a channel
+         * @description Answers 200 whether or not it was sent, and says which.
+         */
+        post: operations["test-alert-channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/heartbeat/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a heartbeat now
+         * @description Answers 200 whether or not it arrived, and says which.
+         */
+        post: operations["test-alert-heartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What fired
+         * @description Newest first.
+         */
+        get: operations["list-alert-incidents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/mutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is muted now, apart from rules and incidents */
+        get: operations["list-alert-mutes"];
+        put?: never;
+        /**
+         * Mute everything, or everything about a source
+         * @description It takes the place of a mute that is about the same.
+         */
+        post: operations["create-alert-mute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/mutes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End a mute early */
+        delete: operations["delete-alert-mute"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What there are alerts about */
+        get: operations["list-alert-rules"];
+        put?: never;
+        /** Add a rule */
+        post: operations["create-alert-rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a rule would have done in the last 7 days
+         * @description Goes through the stored snapshots. The rule does not have to be stored, and nothing is changed or sent. There is nothing to go through for ark_event rules.
+         */
+        post: operations["preview-alert-rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a rule
+         * @description If it now looks at something else, or in another way, what was going on by it ends without a word.
+         */
+        put: operations["update-alert-rule"];
+        post?: never;
+        /**
+         * Remove a rule
+         * @description Its incidents stay.
+         */
+        delete: operations["delete-alert-rule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/rules/{id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mute a rule, or one incident of it
+         * @description What it looks at is watched all the same.
+         */
+        post: operations["mute-alert-rule"];
+        /** End every mute of a rule, and of its incidents */
+        delete: operations["unmute-alert-rule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/rules/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a rule sees now
+         * @description Nothing is changed or sent.
+         */
+        post: operations["test-alert-rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quiet hours and the heartbeat */
+        get: operations["get-alert-settings"];
+        /** Set the quiet hours and the heartbeat */
+        put: operations["update-alert-settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything that a rule can look at */
+        get: operations["list-alert-signals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/starter-pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rules that most people want */
+        get: operations["get-starter-pack"];
+        put?: never;
+        /**
+         * Turn one of them on or off
+         * @description However often it is asked for, there is one rule. It keeps what was changed about it.
+         */
+        post: operations["set-starter-rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -875,7 +1211,7 @@ export interface paths {
         put?: never;
         /**
          * Apply a settings file
-         * @description All of it or nothing. A section that the file leaves out stays as it is. Its bookmarks and widgets replace those there are; its connectors and embeds are added or updated.
+         * @description All of it or nothing. A section that the file leaves out stays as it is. Its bookmarks and widgets replace those there are; its connectors, embeds, alert channels and alert rules are added or updated.
          */
         post: operations["import-settings"];
         delete?: never;
@@ -999,6 +1335,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/telegram/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What Telegram calls about a channel in webhook mode
+         * @description Only for Telegram, which sends the token that it was given for the channel. Anything else is not found.
+         */
+        post: operations["receive-telegram-update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/widgets": {
         parameters: {
             query?: never;
@@ -1090,6 +1446,404 @@ export interface components {
             /** @description Whether a request has to say that it was confirmed */
             requires_confirm: boolean;
         };
+        AlertChannelBody: {
+            config: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The id of its plugin */
+            kind: string;
+            /** @description Why the last message could not be sent, or empty */
+            last_error: string;
+            /**
+             * Format: date-time
+             * @description Null before the first message
+             */
+            last_sent_at: string | null;
+            /** @description Whether a chat has to be linked to it before anything can be sent */
+            linkable: boolean;
+            /** @description The name of the chat that is linked. Missing if there is none */
+            linked_to?: string;
+            name: string;
+            /** @description The names of the credentials that are saved */
+            secret_fields: string[];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AlertChannelList: {
+            channels: components["schemas"]["AlertChannelBody"][];
+            /** @description The plugins that there can be channels of */
+            kinds: components["schemas"]["PluginManifest"][];
+        };
+        AlertChannelRequest: {
+            /** @description The fields are those of the config_schema of the plugin */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** @description Whether anything is sent to it, which is so unless this says otherwise */
+            enabled?: boolean;
+            /** @description The id of a plugin of the category alert_channel */
+            kind: string;
+            name: string;
+            /** @description The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. One that is empty or missing keeps the saved one, and null removes it */
+            secret?: {
+                [key: string]: unknown;
+            };
+        };
+        AlertChannelSettings: {
+            /** @description The fields are those of the config_schema of the plugin */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** @description Whether anything is sent to it, which is so unless this says otherwise */
+            enabled?: boolean;
+            name: string;
+            /** @description The credentials, which are never shown again. The fields are those of the secret_schema of the plugin. One that is empty or missing keeps the saved one, and null removes it */
+            secret?: {
+                [key: string]: unknown;
+            };
+        };
+        AlertIncidentBody: {
+            detail: string;
+            entity: string;
+            entity_label: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Whether it is muted until it is over */
+            mute_until_recovered: boolean;
+            /**
+             * Format: date-time
+             * @description Until when what goes on is muted by itself, or null
+             */
+            muted_until: string | null;
+            /**
+             * Format: date-time
+             * @description Null while it goes on
+             */
+            resolved_at: string | null;
+            /**
+             * Format: uuid
+             * @description Null once the rule is gone
+             */
+            rule_id: string | null;
+            rule_name: string;
+            /** @enum {string} */
+            severity: "warning" | "critical";
+            /** Format: uuid */
+            source_id: string | null;
+            /** @enum {string} */
+            source_kind: "bookmark" | "connector" | "ark";
+            source_name: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "firing" | "resolved";
+            summary: string;
+        };
+        AlertIncidentList: {
+            /**
+             * Format: int64
+             * @description How many go on now, whether or not they are in the list
+             */
+            firing_count: number;
+            incidents: components["schemas"]["AlertIncidentBody"][];
+        };
+        AlertLink: {
+            /** Format: date-time */
+            expires_at: string;
+            url: string;
+        };
+        AlertMuteBody: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scope: "global" | "source";
+            /** Format: uuid */
+            source_id?: string;
+            source_kind?: string;
+            /** Format: date-time */
+            until: string;
+        };
+        AlertMuteList: {
+            mutes: components["schemas"]["AlertMuteBody"][];
+        };
+        AlertMuteRequest: {
+            /** Format: int64 */
+            minutes: number;
+            /** @enum {string} */
+            scope: "global" | "source";
+            /** Format: uuid */
+            source_id?: string;
+            /** @enum {string} */
+            source_kind?: "bookmark" | "connector";
+        };
+        AlertPreview: {
+            /** Format: int64 */
+            evaluated_snapshots: number;
+            /** Format: int64 */
+            fire_count: number;
+            /** @description The latest ones, the newest first */
+            sample_events: components["schemas"]["AlertPreviewEvent"][];
+            /** Format: date-time */
+            since: string;
+            /**
+             * Format: int64
+             * @description How many sources those are of
+             */
+            sources: number;
+            /** @description Whether there was no time for all of it */
+            truncated: boolean;
+        };
+        AlertPreviewEvent: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            event: "fire" | "resolve" | "renotify";
+            source: string;
+            title: string;
+        };
+        AlertReading: {
+            /** Format: date-time */
+            at: string;
+            /** @description Whether the condition of the rule is met */
+            bad: boolean;
+            entity: string;
+            entity_label: string;
+            signal_label: string;
+            /** Format: uuid */
+            source_id: string;
+            /** @enum {string} */
+            source_kind: "bookmark" | "connector";
+            source_name: string;
+            /**
+             * @description That of the source
+             * @enum {string}
+             */
+            status: "unknown" | "ok" | "degraded" | "error";
+            text: string;
+            unit: string;
+            /** Format: double */
+            value: number | null;
+        };
+        AlertRuleBody: {
+            /** @description Empty is every channel that is turned on */
+            channel_ids: string[];
+            config: components["schemas"]["AlertRuleConfig"];
+            connector_kind: string;
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            entity_pattern: string;
+            /**
+             * Format: int64
+             * @description How many things fire now
+             */
+            firing: number;
+            /** Format: uuid */
+            id: string;
+            mute_until_recovered: boolean;
+            /**
+             * Format: date-time
+             * @description Null if it is not muted for a time. It may have passed
+             */
+            muted_until: string | null;
+            name: string;
+            /**
+             * Format: int64
+             * @description How many are bad, but not for long enough yet
+             */
+            pending: number;
+            /** @enum {string} */
+            rule_type: "status" | "threshold" | "expiry" | "no_data" | "assertion" | "ark_event";
+            /** @enum {string} */
+            severity: "warning" | "critical";
+            signal_key: string;
+            /**
+             * Format: uuid
+             * @description Null unless it is about a single source
+             */
+            source_id: string | null;
+            /** @enum {string} */
+            source_kind: "bookmark" | "connector" | "ark";
+            /** @description Which of the starter pack it is, or empty */
+            starter_key: string;
+            /** @enum {string} */
+            target_scope: "single" | "all_kind";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AlertRuleConfig: {
+            /**
+             * Format: double
+             * @description For a threshold rule: it is over once the value is beyond this again. The same as fire_value unless set
+             */
+            clear_value?: number;
+            /**
+             * Format: int64
+             * @description For an expiry rule: how many days before the end it fires. 14 unless set
+             */
+            days?: number;
+            /**
+             * Format: double
+             * @description For a threshold rule: it fires beyond this
+             */
+            fire_value?: number;
+            /**
+             * Format: int64
+             * @description How long it has to be bad before it fires. 120 unless set, and 0 for expiry and no_data
+             */
+            hold_seconds?: number;
+            /**
+             * Format: int64
+             * @description How many times in a row it has to be bad before it fires. 2 unless set, and 1 for expiry and no_data
+             */
+            min_samples?: number;
+            /**
+             * @description For a threshold rule. gt unless set
+             * @enum {string}
+             */
+            op?: "gt" | "gte" | "lt" | "lte";
+            /**
+             * Format: int64
+             * @description After how many hours an alert that goes on is sent again, 0 for never. 4 for a critical rule and 0 for a warning unless set
+             */
+            renotify_hours?: number;
+            /** @description For a status rule without a signal: what is bad. Only error unless set */
+            statuses?: ("degraded" | "error")[];
+        };
+        AlertRuleList: {
+            rules: components["schemas"]["AlertRuleBody"][];
+        };
+        AlertRuleMuteRequest: {
+            /**
+             * Format: uuid
+             * @description Only what this incident of the rule is about
+             */
+            incident_id?: string;
+            /** Format: int64 */
+            minutes?: number;
+            /** @description Instead of minutes: until it is over */
+            until_recovered?: boolean;
+        };
+        AlertRuleSettings: {
+            /** @description Where it goes. Empty is every channel that is turned on */
+            channel_ids?: string[];
+            config?: components["schemas"]["AlertRuleConfig"];
+            /** @description For all_kind: only the connectors of this plugin */
+            connector_kind?: string;
+            /** @description Which it is unless this says otherwise */
+            enabled?: boolean;
+            /** @description Only the entities whose id or name is this, where * is anything */
+            entity_pattern?: string;
+            name: string;
+            /** @enum {string} */
+            rule_type: "status" | "threshold" | "expiry" | "no_data" | "assertion" | "ark_event";
+            /**
+             * @description What is critical is sent during quiet hours too
+             * @enum {string}
+             */
+            severity: "warning" | "critical";
+            /** @description The key of a signal, or the event of an ark_event rule. A status or no_data rule without one is about the source as a whole */
+            signal_key?: string;
+            /**
+             * Format: uuid
+             * @description For single: the bookmark or connector
+             */
+            source_id?: string;
+            /** @enum {string} */
+            source_kind: "bookmark" | "connector" | "ark";
+            /** @enum {string} */
+            target_scope: "single" | "all_kind";
+        };
+        AlertRuleTest: {
+            readings: components["schemas"]["AlertReading"][];
+            /** @description Whether the condition is met. The rule waits for its hold time before it fires */
+            would_fire: boolean;
+        };
+        AlertSettingsBody: {
+            /** @description Whether an address is saved */
+            has_heartbeat_url: boolean;
+            heartbeat_enabled: boolean;
+            /** Format: int64 */
+            heartbeat_interval_sec: number;
+            /** @description Why the last one did not, or empty */
+            last_error: string;
+            /**
+             * Format: date-time
+             * @description When the last heartbeat arrived. Null before that
+             */
+            last_ping_at: string | null;
+            quiet_hours: components["schemas"]["QuietHoursBody"];
+            /** @description Whether warnings are held back now */
+            quiet_now: boolean;
+        };
+        AlertSettingsRequest: {
+            /** @description Remove the saved address */
+            forget_heartbeat_url?: boolean;
+            heartbeat_enabled: boolean;
+            /**
+             * Format: int64
+             * @default 300
+             */
+            heartbeat_interval_sec: number;
+            /** @description What to call while The Ark is well. It is never shown again. Empty keeps the saved one */
+            heartbeat_url?: string;
+            quiet_hours: components["schemas"]["QuietHoursBody"];
+        };
+        AlertSignalBody: {
+            /** @description The one of several that it is about, or empty for the source as a whole */
+            entity: string;
+            entity_label: string;
+            key: string;
+            /**
+             * @description numeric is for threshold rules, state for status rules, and expiry for expiry rules
+             * @enum {string}
+             */
+            kind: "numeric" | "state" | "expiry";
+            label: string;
+            /**
+             * Format: date-time
+             * @description When an expiry ends
+             */
+            timestamp?: string;
+            unit: string;
+            /**
+             * Format: double
+             * @description For a state, 1 is as it should be. For an expiry, the days that are left
+             */
+            value: number;
+        };
+        AlertSignalList: {
+            /** @description The signal keys of ark_event rules */
+            ark_events: string[];
+            /** @description Those that are watched */
+            sources: components["schemas"]["AlertSourceBody"][];
+        };
+        AlertSourceBody: {
+            connector_kind: string;
+            /** @description As of the last time that it was looked at */
+            signals: components["schemas"]["AlertSignalBody"][];
+            /** Format: uuid */
+            source_id: string;
+            /** @enum {string} */
+            source_kind: "bookmark" | "connector";
+            source_name: string;
+            /** @enum {string} */
+            status: "unknown" | "ok" | "degraded" | "error";
+        };
+        AlertTestReport: {
+            /** @description Why it did not work */
+            error?: string;
+            /** @description What the other side said */
+            message?: string;
+            ok: boolean;
+        };
         ApplyUpdateRequest: {
             /**
              * @description The latest release, which has to be newer than what runs
@@ -1144,6 +1898,8 @@ export interface components {
             /** @description The latest probe, once there is one */
             last?: components["schemas"]["ProbeBody"];
             probe: components["schemas"]["ProbeSettings"];
+            /** @description What an HTTP probe expects of an answer, which is empty for nothing */
+            probe_assertions: components["schemas"]["ProbeAssertions"];
             /** @description The last few probes, the oldest first */
             recent: components["schemas"]["ProbePoint"][];
             title: string;
@@ -1176,6 +1932,8 @@ export interface components {
             /** @description An emoji, a few letters, or the address of a picture */
             icon?: string;
             probe?: components["schemas"]["ProbeSettings"];
+            /** @description What an HTTP probe expects of an answer. If it is missing, an update keeps what is saved. An empty object clears it */
+            probe_assertions?: components["schemas"]["ProbeAssertions"];
             title: string;
             /**
              * @description Starts with http:// or https://
@@ -1646,6 +2404,8 @@ export interface components {
         ImportReport: {
             /** @description The sections that were applied */
             applied: string[];
+            /** @description The same for the channels that alerts go to */
+            incomplete_channels?: string[];
             /** @description The names of the connectors whose credentials have to be entered */
             incomplete_connectors?: string[];
             /** @description Whether the mail password has to be entered again */
@@ -1655,6 +2415,7 @@ export interface components {
             /** @description The text of the file */
             yaml: string;
         };
+        LiveAlerts: Record<string, never>;
         LiveChange: {
             /** @enum {string} */
             action: "created" | "updated" | "deleted" | "reordered" | "imported";
@@ -1665,6 +2426,8 @@ export interface components {
             id?: string;
         };
         LiveEvents: {
+            /** @description Something fired, is over or was muted, or a rule or channel changed: ask for the alerts again */
+            "alert.changed": components["schemas"]["LiveAlerts"];
             "bookmark.changed": components["schemas"]["LiveChange"];
             "bookmark.probe": components["schemas"]["LiveProbe"];
             "connector.changed": components["schemas"]["LiveChange"];
@@ -1893,7 +2656,40 @@ export interface components {
             /** Format: int64 */
             vmid: number;
         };
+        ProbeAssertions: {
+            /** @description The body has this text in it. Bodies of more than 1 MiB fail */
+            body_contains?: string;
+            /** @description The body does not have this text in it */
+            body_not_contains?: string;
+            /** @description The only statuses that are fine, each from 200 to 599. Without any, all below 400 are */
+            expected_statuses?: number[];
+            /** @description The header has this text in it */
+            header_contains?: string;
+            /** @description The answer has this header */
+            header_name?: string;
+            /**
+             * @description How the value is compared, which is exists unless set
+             * @enum {string}
+             */
+            json_op?: "exists" | "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+            /**
+             * @description Leads to a value in a JSON body: names and positions with dots in between
+             * @example checks.0.status
+             */
+            json_path?: string;
+            /** @description What the value is compared with. It has to be a number for gt, gte, lt and lte */
+            json_value?: string;
+            /**
+             * Format: int64
+             * @description The longest that the answer may take to begin
+             */
+            max_latency_ms?: number;
+        };
         ProbeBody: {
+            /** @description What was not as expected */
+            assertion_error?: string;
+            /** @description Whether the answer was as expected. Missing when nothing was expected of it */
+            assertions_passed?: boolean;
             /** Format: date-time */
             checked_at: string;
             /** Format: int64 */
@@ -1974,6 +2770,18 @@ export interface components {
             description: string;
             label: string;
             name: string;
+        };
+        QuietHoursBody: {
+            enabled: boolean;
+            /**
+             * @description On the next day if it is before the start
+             * @example 08:00
+             */
+            end: string;
+            /** @example 23:00 */
+            start: string;
+            /** @example Europe/Berlin */
+            timezone: string;
         };
         RecoveryCodes: {
             /** @description Each works once in place of a code from the mail. Shown only now. */
@@ -2060,6 +2868,30 @@ export interface components {
             recorded_at: string;
             /** @enum {string} */
             status: "ok" | "degraded" | "error";
+        };
+        StarterPackBody: {
+            rules: components["schemas"]["StarterRuleBody"][];
+        };
+        StarterPackRequest: {
+            enabled: boolean;
+            key: string;
+        };
+        StarterRuleBody: {
+            /** @description The plugin it is about, or empty */
+            connector_kind: string;
+            description: string;
+            enabled: boolean;
+            key: string;
+            name: string;
+            /**
+             * Format: uuid
+             * @description Null until it is turned on for the first time
+             */
+            rule_id: string | null;
+            /** @enum {string} */
+            severity: "warning" | "critical";
+            /** @enum {string} */
+            source_kind: "bookmark" | "connector" | "ark";
         };
         SystemHealthView: {
             /** @enum {string} */
@@ -2411,6 +3243,1293 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "list-alert-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannelList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-alert-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannelBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-alert-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannelBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-alert-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "link-telegram-chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertLink"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "unlink-telegram-chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannelBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "test-alert-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertTestReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "test-alert-heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertTestReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-alert-incidents": {
+        parameters: {
+            query?: {
+                /** @description Only these */
+                status?: "firing" | "resolved";
+                /** @description Only those that began before this */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertIncidentList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-alert-mutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertMuteList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-alert-mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertMuteRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertMuteBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-alert-mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-alert-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-alert-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRuleSettings"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "preview-alert-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRuleSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-alert-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRuleSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-alert-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "mute-alert-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRuleMuteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "unmute-alert-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "test-alert-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRuleTest"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-alert-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertSettingsBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-alert-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertSettingsBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-alert-signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertSignalList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-starter-pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterPackBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-starter-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterPackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterPackBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-audit": {
         parameters: {
             query?: {
@@ -5748,6 +7867,59 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "receive-telegram-update": {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Telegram-Bot-Api-Secret-Token"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -405,6 +405,10 @@ describe('ConnectorPage', () => {
     expect(html).toMatch(/aria-pressed="false"[^>]*>Home</)
     expect(html).toMatch(/aria-pressed="true"[^>]*>Office</)
     expect(html).toContain('What it said')
+    expect(html).toContain('aria-label="Alert me about Office"')
+    expect(html).toContain(
+      'href="/alerts?tab=rules&amp;new=1&amp;source_kind=connector&amp;source_id=c2&amp;connector_kind=proxmox"',
+    )
   })
 
   it('keeps showing what there was, and says that it is old', () => {

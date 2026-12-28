@@ -125,10 +125,13 @@ type AlertChannelPlugin interface {
 	ValidateConfig(raw json.RawMessage) error
 	ValidateSecret(raw json.RawMessage) error
 
-	// Test tries the channel and says what is there.
+	// Test sends a message that says that it is a test, as far as the channel is set up, and says what is
+	// there.
 	Test(ctx context.Context, cfg, secret json.RawMessage) (TestResult, error)
-	// Send returns once the other side has taken the message.
-	Send(ctx context.Context, cfg, secret json.RawMessage, message domain.AlertMessage) error
+	// Send returns once the other side has taken the message, with what is needed to refer to it later, if
+	// anything. A domain.InvalidError means that it is of no use to try again, and an error that wraps
+	// domain.ErrChatGone that the chat is to be unlinked. No error may have a credential in it.
+	Send(ctx context.Context, cfg, secret json.RawMessage, message domain.AlertMessage) (domain.AlertRefs, error)
 }
 
 // TestResult is how a connection that works looks.

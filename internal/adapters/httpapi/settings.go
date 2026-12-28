@@ -80,6 +80,7 @@ type ImportReport struct {
 	MailPasswordNeeded bool     `json:"mail_password_needed" doc:"Whether the mail password has to be entered again"`
 
 	IncompleteConnectors []string `json:"incomplete_connectors,omitempty" nullable:"false" doc:"The names of the connectors whose credentials have to be entered"`
+	IncompleteChannels   []string `json:"incomplete_channels,omitempty" nullable:"false" doc:"The same for the channels that alerts go to"`
 }
 
 type importOutput struct{ Body ImportReport }
@@ -159,7 +160,7 @@ func (h *handlers) registerSettings() {
 		Path:        settingsPath + "/import",
 		Summary:     "Apply a settings file",
 		Description: "All of it or nothing. A section that the file leaves out stays as it is. Its bookmarks and widgets " +
-			"replace those there are; its connectors and embeds are added or updated.",
+			"replace those there are; its connectors, embeds, alert channels and alert rules are added or updated.",
 		Tags: settingsTag,
 		// The text grows when it is put into JSON.
 		MaxBodyBytes: 2 * 1024 * 1024,
@@ -258,7 +259,7 @@ func (h *handlers) importSettings(ctx context.Context, in *struct{ Body ImportRe
 
 	return &importOutput{Body: ImportReport{
 		Applied: result.Sections, MailPasswordNeeded: result.MailPasswordNeeded,
-		IncompleteConnectors: result.IncompleteConnectors,
+		IncompleteConnectors: result.IncompleteConnectors, IncompleteChannels: result.IncompleteChannels,
 	}}, nil
 }
 

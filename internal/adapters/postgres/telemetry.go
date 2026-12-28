@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lein3000zzz/the-ark/internal/adapters/postgres/sqlcgen"
 	"github.com/lein3000zzz/the-ark/internal/core/domain"
@@ -166,6 +167,62 @@ func (s *Store) RollupMeans(
 	return means, nil
 }
 
+// SnapshotPage returns a part of a source's snapshots with their payloads, the oldest first.
+func (s *Store) SnapshotPage(
+	ctx context.Context, kind domain.SourceKind, id uuid.UUID, after time.Time, afterID int64, limit int,
+) ([]domain.Snapshot, error) {
+	return decodeAll(func(row sqlcgen.TelemetrySnapshot) (domain.Snapshot, error) {
+		snapshot, err := toSnapshot(kind, sqlcgen.SnapshotsSinceRow{
+			ID:         row.ID,
+			SourceID:   row.SourceID,
+			Status:     row.Status,
+			LatencyMs:  row.LatencyMs,
+			Metrics:    row.Metrics,
+			RecordedAt: row.RecordedAt,
+		})
+		snapshot.Payload = row.Payload
+
+		return snapshot, err
+	})(s.queries.SnapshotPage(ctx, sqlcgen.SnapshotPageParams{
+		SourceKind: string(kind),
+		SourceID:   id,
+		After:      after,
+		AfterID:    afterID,
+		MaxRows:    int32(limit), //nolint:gosec // G115: the size of a page.
+	}))
+}
+
+// AddToUptime counts one measurement on its day, in UTC.
+//
+//nolint:gosec // G115: what one measurement adds is 0 or 1.
+func (s *Store) AddToUptime(ctx context.Context, snapshot domain.Snapshot) error {
+	one := domain.UptimeDay{}.Add(snapshot.Status, snapshot.LatencyMS)
+
+	return s.queries.AddToUptime(ctx, sqlcgen.AddToUptimeParams{
+		SourceKind:      string(snapshot.SourceKind),
+		SourceID:        snapshot.SourceID,
+		Day:             dayOf(snapshot.RecordedAt),
+		SamplesTotal:    int32(one.Total),
+		SamplesOk:       int32(one.OK),
+		SamplesDegraded: int32(one.Degraded),
+		SamplesError:    int32(one.Error),
+		LatencySumMs:    one.LatencySumMS,
+		LatencyCount:    int32(one.LatencyCount),
+	})
+}
+
+// UptimeDays returns a source's days, the oldest first.
+func (s *Store) UptimeDays(
+	ctx context.Context, kind domain.SourceKind, id uuid.UUID, since time.Time,
+) ([]domain.UptimeDay, error) {
+	return all(toUptimeDay)(s.queries.UptimeDays(ctx, sqlcgen.UptimeDaysParams{
+		SourceKind: string(kind), SourceID: id, Since: dayOf(since),
+	}))
+}
+
+// dayOf is the day in UTC, whatever zone the time is in.
+func dayOf(at time.Time) pgtype.Date { return pgtype.Date{Time: at.UTC(), Valid: true} }
+
 // DeleteTelemetry removes everything measured of a source.
 func (s *Store) DeleteTelemetry(ctx context.Context, kind domain.SourceKind, id uuid.UUID) error {
 	// One after the other, as a transaction that has failed takes no more statements.
@@ -174,10 +231,15 @@ func (s *Store) DeleteTelemetry(ctx context.Context, kind domain.SourceKind, id 
 		return err
 	}
 
-	return s.queries.DeleteRollupsOf(ctx, sqlcgen.DeleteRollupsOfParams{SourceKind: string(kind), SourceID: id})
+	err = s.queries.DeleteRollupsOf(ctx, sqlcgen.DeleteRollupsOfParams{SourceKind: string(kind), SourceID: id})
+	if err != nil {
+		return err
+	}
+
+	return s.queries.DeleteUptimeOf(ctx, sqlcgen.DeleteUptimeOfParams{SourceKind: string(kind), SourceID: id})
 }
 
-// PruneTelemetry removes what is older than the two times.
+// PruneTelemetry removes what is older than the two times. The days stay, as they are few.
 func (s *Store) PruneTelemetry(
 	ctx context.Context, snapshotsBefore, rollupsBefore time.Time,
 ) (snapshots, rollups int64, err error) {
@@ -250,5 +312,19 @@ func toRollup(row sqlcgen.TelemetryRollupsHourly) domain.Rollup {
 		Min:        row.MinVal,
 		Max:        row.MaxVal,
 		Count:      int(row.SampleCount),
+	}
+}
+
+func toUptimeDay(row sqlcgen.UptimeDaily) domain.UptimeDay {
+	return domain.UptimeDay{
+		SourceKind:   domain.SourceKind(row.SourceKind),
+		SourceID:     row.SourceID,
+		Day:          row.Day.Time,
+		Total:        int(row.SamplesTotal),
+		OK:           int(row.SamplesOk),
+		Degraded:     int(row.SamplesDegraded),
+		Error:        int(row.SamplesError),
+		LatencySumMS: row.LatencySumMs,
+		LatencyCount: int(row.LatencyCount),
 	}
 }
