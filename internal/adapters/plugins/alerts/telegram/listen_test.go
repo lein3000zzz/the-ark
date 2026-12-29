@@ -410,3 +410,51 @@ func TestCloseLeavesTheWebhook(t *testing.T) {
 	assert.Empty(t, s.listeners)
 	require.ErrorIs(t, s.ReceiveWebhook(t.Context(), id, webhookToken(tokenOne, id), []byte(`{}`)), domain.ErrNotFound)
 }
+
+func TestRemovesWebhookWhenStoppedMidSetup(t *testing.T) {
+	t.Parallel()
+
+	s := newSetup(t)
+	id := uuid.New()
+	release := s.api.pause("setWebhook")
+	defer release()
+
+	s.listen(runtimeOf(id, tokenOne, modeWebhook, ada))
+	eventually(t, func() bool { return len(s.api.made("setWebhook")) == 1 }, "in-flight setWebhook")
+
+	// The channel is removed before setWebhook finishes answering. Telegram may already have
+	// registered it, so the listener still sends deleteWebhook on exit.
+	s.listen()
+	release()
+
+	eventually(t, func() bool {
+		for _, call := range s.api.made("deleteWebhook") {
+			if call.token == tokenOne {
+				return true
+			}
+		}
+
+		return false
+	}, "deleteWebhook after mid-setup cancel")
+}
+
+func TestSkipsDeleteWebhookWhenSetupWasRefused(t *testing.T) {
+	t.Parallel()
+
+	s := newSetup(t)
+	s.opts.sleep = func(ctx context.Context, _ time.Duration) error {
+		<-ctx.Done()
+
+		return ctx.Err()
+	}
+
+	id := uuid.New()
+	s.api.refuse("setWebhook", refusal(http.StatusUnauthorized, "Unauthorized"))
+
+	s.listen(runtimeOf(id, tokenOne, modeWebhook, ada))
+	eventually(t, func() bool { return len(s.desk.told(id)) == 1 }, "unauthorized reported")
+
+	s.listen()
+	s.Close()
+	assert.Empty(t, s.api.made("deleteWebhook"))
+}

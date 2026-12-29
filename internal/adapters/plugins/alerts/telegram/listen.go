@@ -328,15 +328,17 @@ func (l *listener) run(ctx context.Context) {
 func (l *listener) retry(ctx context.Context, do func() error) bool {
 	for pause := l.owner.opts.firstRetry; ; pause = min(2*pause, lastRetry) {
 		err := do()
+		if err == nil {
+			l.tell(ctx, nil)
+
+			return true
+		}
+
 		if ctx.Err() != nil {
 			return false
 		}
 
 		l.tell(ctx, err)
-
-		if err == nil {
-			return true
-		}
 
 		length := pause
 
@@ -412,8 +414,12 @@ func (l *listener) takeCalls(ctx context.Context) {
 		}
 	})
 
+	var uncertain bool
+
 	set := l.retry(ctx, func() error {
-		return l.owner.call(ctx, l.token, "", func(ctx context.Context, client *bot.Bot) error {
+		uncertain = true
+
+		err := l.owner.call(ctx, l.token, "", func(ctx context.Context, client *bot.Bot) error {
 			_, err := client.SetWebhook(ctx, &bot.SetWebhookParams{
 				URL:            l.owner.opts.PublicURL + webhookPath + l.id.String(),
 				AllowedUpdates: updateKinds,
@@ -424,6 +430,11 @@ func (l *listener) takeCalls(ctx context.Context) {
 
 			return err
 		})
+		if err == nil || ctx.Err() == nil {
+			uncertain = false
+		}
+
+		return err
 	})
 
 	<-ctx.Done()
@@ -434,7 +445,7 @@ func (l *listener) takeCalls(ctx context.Context) {
 	replaced := l.replaced
 	l.mu.Unlock()
 
-	if set && replaced {
+	if (set || uncertain) && replaced {
 		l.farewell(ctx)
 	}
 }
