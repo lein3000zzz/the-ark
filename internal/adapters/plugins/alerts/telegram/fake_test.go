@@ -54,6 +54,8 @@ type botAPI struct {
 	calls []call
 	// refusals are what the next calls of a method get instead of an answer.
 	refusals map[string][]string
+	// hold pauses the next call of a method after recording it, until the channel is closed.
+	hold     map[string]chan struct{}
 	updates  map[string][]string
 	updateID int
 	messages int
@@ -62,7 +64,12 @@ type botAPI struct {
 func newBotAPI(t *testing.T) *botAPI {
 	t.Helper()
 
-	api := &botAPI{refusals: map[string][]string{}, updates: map[string][]string{}, messages: 100}
+	api := &botAPI{
+		refusals: map[string][]string{},
+		hold:     map[string]chan struct{}{},
+		updates:  map[string][]string{},
+		messages: 100,
+	}
 	server := httptest.NewServer(api)
 	t.Cleanup(server.Close)
 	api.url = server.URL
@@ -84,9 +91,21 @@ func (a *botAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.mu.Lock()
-	defer a.mu.Unlock()
-
 	a.calls = append(a.calls, call{token: token, method: method, form: r.Form})
+	gate := a.hold[method]
+	delete(a.hold, method)
+	a.mu.Unlock()
+
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-r.Context().Done():
+			return
+		}
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
 
 	if a.refused(w, method) {
 		return
@@ -163,6 +182,19 @@ func (a *botAPI) refuse(method string, answers ...string) {
 	defer a.mu.Unlock()
 
 	a.refusals[method] = append(a.refusals[method], answers...)
+}
+
+// pause holds the next call of a method until the returned function is called.
+func (a *botAPI) pause(method string) func() {
+	gate := make(chan struct{})
+
+	a.mu.Lock()
+	a.hold[method] = gate
+	a.mu.Unlock()
+
+	var once sync.Once
+
+	return func() { once.Do(func() { close(gate) }) }
 }
 
 func refusal(code int, description string) string {
